@@ -113,6 +113,7 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 .opg{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;padding:12px 14px}.opc{border:1px solid var(--line);border-radius:10px;padding:12px}.opt{display:flex;justify-content:space-between;align-items:center;font-size:15px}.opr{font-size:13px;margin:6px 0 10px}
 .opn{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;text-align:center;margin-bottom:10px}.opn div{background:#fafbfc;border-radius:8px;padding:6px 2px}.opn b{display:block;font-size:17px}.opn span{font-size:10px;color:var(--mut)}.opn .cok b{color:var(--ok)}
 .ops{display:flex;flex-wrap:wrap;gap:3px}.ops i,.opleg i{display:inline-block;width:14px;height:14px;border-radius:3px}.o-ok{background:var(--ok);opacity:.75}.o-late{background:var(--bad)}.o-no{background:#f0a030}.opw{font-size:12px;margin-top:8px;line-height:1.5}.opleg{padding:0 14px 12px;font-size:12px;color:var(--mut);display:flex;gap:6px;align-items:center;flex-wrap:wrap}.opleg i{vertical-align:middle;margin-left:8px}
+.pendbar{position:sticky;bottom:0;z-index:5;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#fff;border-top:2px solid var(--pri);box-shadow:0 -4px 12px rgba(0,0,0,.08);padding:10px 14px;margin:10px -4px 0}.pendbar select{max-width:260px}.pc.pcsel{border-color:var(--ok);background:#f4fbf6}
 .mrg{display:grid;gap:12px}.mrc{background:#fff;border:1px solid var(--line);border-left:5px solid var(--ok);border-radius:10px;padding:14px 16px;display:grid;gap:10px}.mrc.lv3{border-left-color:var(--bad)}.mrc.lv2{border-left-color:var(--late)}
 .mrh{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.mrh b{font-size:15px}.mrd{font-size:14px}.mrtag{display:inline-block;background:var(--infb);color:var(--inf);font-size:11px;font-weight:700;padding:2px 8px;border-radius:9px;margin-right:6px;text-transform:uppercase;letter-spacing:.02em}
 .mrm{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px}.mrm div{background:#fafbfc;border-radius:8px;padding:6px 10px;font-size:13px;font-weight:600}.mrm span{display:block;font-size:11px;color:var(--mut);font-weight:500}
@@ -557,11 +558,35 @@ function renderPending(d) {
       '<div class="pc"><div class="row"><b class="click" onclick="openPerson(' + r[1] + ')">' + esc(r[2]) + '</b><span class="muted">' + esc(r[3]) + ' · ' + dow(r[0]) + ' ' + fmtD(r[0]) + '</span></div>' +
       '<div class="row muted">' + t('in') + ': <b>' + (hm(r[4]) || '—') + '</b> &nbsp; ' + t('out') + ': <b>' + (hm(r[5]) || '—') + '</b>' +
         (r[11] && r[11] !== 'Hik-Connect' ? ' &nbsp; · ' + (String(r[11]).indexOf('ª vez') > 0 ? '<span class="st s-bad">⚠ ' + esc(r[11]) + '</span>' : esc(r[11])) : '') + '</div>' +
-      '<div class="row"><select id="ps' + i + '"><option value="">' + t('selectStatus') + '</option>' + stOpts(RESOLVE) + '</select>' +
-      '<button class="btn" onclick="resolvePending(' + i + ')">' + t('save') + '</button></div>' +
-      '<textarea id="pn' + i + '" placeholder="' + t('note') + '"></textarea></div>').join('') + '</div>'
+      '<div class="row"><select id="ps' + i + '" onchange="pendMark()"><option value="">' + t('selectStatus') + '</option>' + stOpts(RESOLVE) + '</select></div>' +
+      '<textarea id="pn' + i + '" placeholder="' + t('note') + '"></textarea></div>').join('') + '</div>' +
+      '<div class="pendbar"><select id="psAll" onchange="pendAll(this.value)"><option value="">' + LL('Aplicar a todos os visíveis…', 'Apply to all shown…') + '</option>' + stOpts(RESOLVE) + '</select>' +
+      '<span id="pendN" class="muted">' + LL('Nenhuma alteração', 'No changes') + '</span><span class="sp"></span><button class="btn" id="pendSave" disabled onclick="resolveAll()">💾 ' + t('save') + '</button></div>'
       : '<div class="card"><div class="load">' + t('noPending') + '</div></div>');
   window._pend = rows;
+}
+function pendMark() {
+  const rows = window._pend || []; let n = 0;
+  rows.forEach((r, i) => { const s = document.getElementById('ps' + i), c = s && s.closest('.pc'); if (!s) return; if (s.value) n++; if (c) c.classList.toggle('pcsel', !!s.value); });
+  const lab = document.getElementById('pendN'), b = document.getElementById('pendSave');
+  if (lab) lab.textContent = n ? LL(n + ' alterado(s) — prima Guardar', n + ' changed — press Save') : LL('Nenhuma alteração', 'No changes');
+  if (b) { b.disabled = !n; b.textContent = '💾 ' + t('save') + (n ? ' (' + n + ')' : ''); }
+}
+function pendAll(v) { if (!v) return; (window._pend || []).forEach((r, i) => { const s = document.getElementById('ps' + i); if (s) s.value = v; }); document.getElementById('psAll').value = ''; pendMark(); }
+async function resolveAll() {
+  const rows = window._pend || [], todo = [];
+  rows.forEach((r, i) => { const s = document.getElementById('ps' + i); if (s && s.value) todo.push([r, s.value, (document.getElementById('pn' + i) || {}).value || '']); });
+  if (!todo.length) return;
+  const b = document.getElementById('pendSave'), lab = document.getElementById('pendN'); b.disabled = true;
+  let ok = 0; const fail = [];
+  for (const [r, st, note] of todo) {
+    lab.textContent = LL('A guardar ', 'Saving ') + (ok + fail.length + 1) + ' / ' + todo.length + '…';
+    try { await call('resolve', { id: r[1], date: r[0], nome: r[2], st: st, old: r[6], motivo: note }); ok++; }
+    catch (e) { fail.push(r[2] + ' ' + fmtD(r[0]) + ': ' + (e.message || e)); }
+  }
+  invalidate();
+  toast(fail.length ? LL(ok + ' guardados, ' + fail.length + ' com erro', ok + ' saved, ' + fail.length + ' failed') + ' — ' + fail[0] : LL(ok + ' guardados', ok + ' saved'));
+  renderPending(await need('month'));
 }
 async function resolvePending(i) {
   const r = window._pend[i], st = document.getElementById('ps' + i).value;
