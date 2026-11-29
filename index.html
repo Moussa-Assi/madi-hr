@@ -162,12 +162,14 @@ const sbc = supabase.createClient(SB_URL, SB_PK, { auth: { persistSession: true,
 let TOK = '', STARTED = false;
 sbc.auth.onAuthStateChange((ev, s) => { TOK = s ? s.access_token : ''; if (ev === 'SIGNED_OUT' && STARTED) location.reload(); });
 function showLogin(err) { document.getElementById('login').style.display = 'flex'; document.getElementById('lg_err').textContent = err || ''; }
+let BOOTED = false;   // the app must start only once (a double tap on Sign in, or the saved session + login, started it twice)
 async function startApp(session) {
+  if (BOOTED) return; BOOTED = true;
   TOK = session.access_token;
   let me;
   try { me = await fetch(FN_URL + '?a=me', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: TOK, action: '__me' }) }).then(r => r.json()); }
-  catch (e) { return showLogin('Sem ligação · No connection'); }
-  if (me.error) { await sbc.auth.signOut(); return showLogin(me.error); }
+  catch (e) { BOOTED = false; return showLogin('Sem ligação · No connection'); }
+  if (me.error) { BOOTED = false; await sbc.auth.signOut(); return showLogin(me.error); }
   window.ROLE = me.role; window.KEY = ''; window.V2 = { url: FN_URL, get token() { return TOK; } };
   if (me.role === 'assistant') { window.ASSIST = { user: me.nome, pin: '' }; try { sessionStorage.removeItem('rh_assist'); } catch (e) {} }
   document.getElementById('login').style.display = 'none';
@@ -195,6 +197,7 @@ function lmode(m) {
   });
 }
 function startAssist(tok, nome) {
+  if (BOOTED) return; BOOTED = true;
   window.ROLE = 'assistant'; window.KEY = ''; window.V2 = { url: FN_URL, token: tok }; window.ASSIST = { user: nome, pin: '' };
   try { sessionStorage.removeItem('rh_assist'); } catch (e) {}
   document.getElementById('login').style.display = 'none'; STARTED = true;
@@ -3227,20 +3230,20 @@ function renderPay(d) {
   const inssCell = r => '<span title="' + LL('INSS vem das regras da pessoa (Base INSS; 0 = isento) — muda-se na ficha da pessoa', 'INSS comes from the person\'s rules (INSS base; 0 = exempt) — change it on the person\'s record') + '">' + m0(r.inss) + '</span>';
   const line = (r, i) => '<tr class="click" onclick="payDetail(' + r.id + ')"><td class="n muted">' + (i + 1) + '</td><td class="n muted">' + r.id + '</td><td class="pn"><b>' + esc(r.nome) + '</b> ' + fl(r) + '</td><td class="n">' + (r.ef === 30 ? '<span class="muted">30</span>' : '<b>' + r.ef + '</b>') + '</td><td title="' + esc(r.func || '') + '">' + esc(String(r.func || '').split(/\s*[—–]\s*|\s+-\s+/)[0].trim()) + '</td>' +
     '<td class="n">' + m0(r.base) + '</td><td class="n">' + (r.heH ? hmH(r.heH) : n0(r.heH)) + '</td><td class="n">' + m0(r.vHE) + '</td><td class="n">' + m0(oth(r)) + '</td><td class="n"><b>' + money(r.bruto) + '</b></td>' +
-    '<td class="n">' + n0(r.faltas) + '</td><td class="n">' + m0(r.vFaltas) + '</td><td class="n">' + n0(r.lateMin) + '</td><td class="n">' + m0(r.vAtraso) + '</td><td class="n">' + m0(r.outros) + '</td><td class="n">' + inssCell(r) + '</td>' +
+    '<td class="n">' + n0(r.faltas) + '</td><td class="n">' + m0(r.vFaltas) + '</td><td class="n">' + n0(r.lateMin) + '</td><td class="n">' + m0(r.vAtraso) + '</td><td class="n">' + inssCell(r) + '</td>' +
     '<td class="n">' + m0(r.saldoAnt) + '</td><td class="n">' + m0(r.contraida) + '</td><td class="n">' + m0(r.loans) + '</td><td class="n">' + pxCell(r) + '</td><td class="n">' + m0(r.saldoAtual) + '</td>' +
     '<td class="n">' + m0(r.descontos) + '</td><td class="n"><b style="color:' + (r.liquido < 0 ? 'var(--bad)' : 'inherit') + '">' + money(r.liquido) + '</b></td></tr>';
   const pxV = r => (Number(r.pagoFP) || 0) + (Number(r.pagoDir) || 0);
   const pxCell = r => { const v = pxV(r); if (v < 0.005) return m0(0); const tip = [Number(r.pagoDir) > 0.004 ? LL('Pagamento direto (carta de pagamento de dívida / numerário / transferência): ', 'Direct payment (debt payment letter / cash / transfer): ') + money(r.pagoDir) : '', Number(r.pagoFP) > 0.004 ? LL('Pago com férias pagas: ', 'Paid with leave pay-out: ') + money(r.pagoFP) : ''].filter(Boolean).join(' · ');
     return '<span class="st s-inf" style="cursor:help" title="' + esc(tip) + '">' + money(v) + '</span>'; };
   const totRow = (list, cls) => '<tr class="' + cls + '"><td></td><td></td><td>' + t('totals') + ' (' + list.length + ')</td><td></td><td></td><td class="n">' + money(S(list, 'base')) + '</td><td class="n">' + n0(S(list, 'heH')) + '</td><td class="n">' + money(S(list, 'vHE')) + '</td><td class="n">' + money(list.reduce((a, r) => a + oth(r), 0)) + '</td><td class="n">' + money(S(list, 'bruto')) + '</td>' +
-    '<td class="n">' + n0(S(list, 'faltas')) + '</td><td class="n">' + money(S(list, 'vFaltas')) + '</td><td class="n">' + n0(S(list, 'lateMin')) + '</td><td class="n">' + money(S(list, 'vAtraso')) + '</td><td class="n">' + money(S(list, 'outros')) + '</td><td class="n">' + money(S(list, 'inss')) + '</td>' +
+    '<td class="n">' + n0(S(list, 'faltas')) + '</td><td class="n">' + money(S(list, 'vFaltas')) + '</td><td class="n">' + n0(S(list, 'lateMin')) + '</td><td class="n">' + money(S(list, 'vAtraso')) + '</td><td class="n">' + money(S(list, 'inss')) + '</td>' +
     '<td class="n">' + money(S(list, 'saldoAnt')) + '</td><td class="n">' + money(S(list, 'contraida')) + '</td><td class="n">' + money(S(list, 'loans')) + '</td><td class="n">' + money(list.reduce((a, r) => a + pxV(r), 0)) + '</td><td class="n">' + money(S(list, 'saldoAtual')) + '</td><td class="n">' + money(S(list, 'descontos')) + '</td><td class="n">' + money(S(list, 'liquido')) + '</td></tr>';
   const emp = d.empresas || {};
   const groups = [...new Set(rows.map(r => r.ent || '—'))];
   const body = groups.map(g => { const list = rows.filter(r => (r.ent || '—') === g); const e = emp[g] || {};
-    return '<tr class="pco"><td colspan="23">' + (coCode(g) ? '<img class="colg" src="' + LOGOW[coCode(g)] + '" alt="" style="height:24px">' : '') + esc(e.nome || g) + (e.nome && e.nome !== g ? ' <span class="muted">· ' + esc(g) + '</span>' : '') + '</td></tr>' + list.map(line).join('') + (groups.length > 1 ? totRow(list, 'psub') : ''); }).join('');
-  const H = ['cNo', 'id', 'name', 'pEf', 'cSector', 'pBase', 'cHE', 'cVHE', 'cOut', 'cGross', 'cAbsD', 'cAbsV', 'cLateM', 'cLateV', 'cOth', 'pInss', 'cPrev', 'cNew', 'cPaid', 'cPaidX', 'cBal', 'cTotD', 'cNet'];
+    return '<tr class="pco"><td colspan="22">' + (coCode(g) ? '<img class="colg" src="' + LOGOW[coCode(g)] + '" alt="" style="height:24px">' : '') + esc(e.nome || g) + (e.nome && e.nome !== g ? ' <span class="muted">· ' + esc(g) + '</span>' : '') + '</td></tr>' + list.map(line).join('') + (groups.length > 1 ? totRow(list, 'psub') : ''); }).join('');
+  const H = ['cNo', 'id', 'name', 'pEf', 'cSector', 'pBase', 'cHE', 'cVHE', 'cOut', 'cGross', 'cAbsD', 'cAbsV', 'cLateM', 'cLateV', 'pInss', 'cPrev', 'cNew', 'cPaid', 'cPaidX', 'cBal', 'cTotD', 'cNet'];
   document.getElementById('main').innerHTML =
     '<div class="bar"><b>' + t('pay') + '</b><select onchange="PAYP=this.value;render()">' + d.periods.map(k => '<option value="' + k + '"' + (k === d.periodo ? ' selected' : '') + '>' + k + (d.closedMap[k] ? ' ✓' : '') + '</option>').join('') + '</select>' +
     '<span class="muted">' + fmtDY(d.from) + ' → ' + fmtDY(d.to) + '</span>' +
@@ -3251,7 +3254,7 @@ function renderPay(d) {
     '<div class="kpis"><div class="kpi inf">' + t('pGross') + '<b>' + money(S(rows, 'bruto')) + '</b></div><div class="kpi late">' + t('pInss') + '<b>' + money(S(rows, 'inss')) + '</b></div><div class="kpi bad">' + t('pAdv') + '<b>' + money(S(rows, 'loans')) + '</b></div><div class="kpi ok">' + t('pNet') + '<b>' + money(S(rows, 'liquido')) + '</b></div></div>' +
     '<div class="bar"><div class="chips">' + ['all'].concat(ents).map(e => '<span class="chip ' + (PAYE === e ? 'on' : '') + '" onclick="PAYE=\'' + esc(e) + '\';render()">' + (e === 'all' ? t('all') : coLogo(e, 24) + esc(e)) + '</span>').join('') + '</div><span class="sp"></span>' + searchBox() + '</div>' +
     '<div class="bar"><button class="btn" onclick="printReceipts()">' + t('pPrintR') + ' (' + rows.length + ')</button><label class="muted"><input type="checkbox"' + (PAYDUP ? ' checked' : '') + ' onchange="PAYDUP=this.checked"> ' + t('pDup') + '</label><span class="sp"></span>' + (d.closed ? '' : '<span class="muted">' + t('pInssHint') + '</span>') + '</div>' +
-    '<div class="card tw"><table class="ptab"><tr class="pgh"><th colspan="5"></th><th colspan="5">' + t('pRet') + '</th><th colspan="6">' + t('pDesc') + '</th><th colspan="5">' + t('pDebt') + '</th><th colspan="2"></th></tr><tr>' + H.map((k, i) => '<th' + (i === 2 || i === 4 ? '' : ' class="n"') + (k === 'cPaidX' ? ' title="' + LL('Pago fora do salário: cartas de pagamento de dívida, numerário, transferência ou férias pagas', 'Paid outside the salary: debt payment letters, cash, transfer or leave pay-out') + '"' : '') + '>' + (k === 'cPaidX' ? LL('Pago à parte', 'Paid separately') : t(k)) + '</th>').join('') + '</tr>' +
+    '<div class="card tw"><table class="ptab"><tr class="pgh"><th colspan="5"></th><th colspan="5">' + t('pRet') + '</th><th colspan="5">' + t('pDesc') + '</th><th colspan="5">' + t('pDebt') + '</th><th colspan="2"></th></tr><tr>' + H.map((k, i) => '<th' + (i === 2 || i === 4 ? '' : ' class="n"') + (k === 'cPaidX' ? ' title="' + LL('Pago fora do salário: cartas de pagamento de dívida, numerário, transferência ou férias pagas', 'Paid outside the salary: debt payment letters, cash, transfer or leave pay-out') + '"' : '') + '>' + (k === 'cPaidX' ? LL('Pago à parte', 'Paid separately') : t(k)) + '</th>').join('') + '</tr>' +
     body + totRow(rows, 'ptot') + '</table></div>' +
     '<div class="muted" style="margin:6px 2px">' + esc(rules) + ' · ' + LL('Dívida: saldo actual = saldo anterior + dívida contraída − pagamento (salário) − pago à parte (cartas de pagamento, numerário, férias pagas).', 'Debt: current balance = previous balance + new debt − payment (salary) − paid separately (payment letters, cash, leave pay-out).') + '</div>';
 }
@@ -3263,7 +3266,7 @@ function payDetail(id) {
   const vBase = Math.round(r.base / 30 * r.ef * 100) / 100;
   const earn = line(t('pBase'), vBase, r.ef !== 30 ? money(r.base) + ' ÷ 30 × ' + r.ef + ' ' + t('pDays') : '') + line(t('pOT'), r.vHE, r.heH ? hmH(r.heH) + (r.heDom ? ' (' + hmH(r.heDom) + ' ' + t('pSun') + ')' : '') : '') + line(t('pOther'), r.outras, '') +
     line(t('pLP'), r.vFP, r.fpDias ? r.fpDias + ' ' + t('pDays') : '') + line(t('pBonus'), r.bonus, '') + line(t('pAllow'), r.subs, '');
-  const deds = line(t('pAbs'), r.vFaltas, r.faltas ? r.faltas + ' ' + t('pDays') : '', true) + line(t('pLate'), r.vAtraso, r.lateMin ? r.lateMin + ' min' : '', true) + line(t('pInss'), r.inss, '', true) + line(t('pAdv'), r.loans, '', true) + line(t('pOth'), r.outros, '', true);
+  const deds = line(t('pAbs'), r.vFaltas, r.faltas ? r.faltas + ' ' + t('pDays') : '', true) + line(t('pLate'), r.vAtraso, r.lateMin ? r.lateMin + ' min' : '', true) + line(t('pInss'), r.inss, '', true) + line(t('pAdv'), r.loans, '', true) + (r.outros ? line(t('pOth'), r.outros, '', true) : '');
   const xp = payExtra(r);
   const debt = r.saldoAnt || r.contraida || r.loans || r.saldoAtual ? '<div class="info">' + [[t('pPrev'), r.saldoAnt], [t('pNewD'), r.contraida], [t('pAdv'), r.loans]].concat(xp.map(x => [LL(x[0], x[1]), x[2]])).concat([[t('pBal'), r.saldoAtual]]).map(x => '<div><small>' + x[0] + '</small>' + money(x[1]) + '</div>').join('') + '</div>' : '';
   const inp = (k, lbl, v, ph) => '<label>' + lbl + '<input type="number" step="0.01" id="pm_' + k + '" value="' + (v === 0 || v ? v : '') + '"' + (ph ? ' placeholder="' + ph + '"' : '') + '></label>';
@@ -3275,7 +3278,7 @@ function payDetail(id) {
     debt +
     (r.nota ? '<div class="info"><div style="grid-column:1/-1"><small>' + t('notes') + '</small>' + esc(r.nota) + '</div></div>' : '') +
     
-    (d.closed ? '' : '<div class="card noprint" style="margin:12px 14px"><h3>' + t('pManual') + '</h3><div class="form">' + inp('bonus', t('pBonus'), r.bonus) + inp('subs', t('pAllow'), r.subs) + inp('ef', t('pEf'), r.efMan, t('pEfH')) + inp('outros', t('pOth'), r.outros) + 
+    (d.closed ? '' : '<div class="card noprint" style="margin:12px 14px"><h3>' + t('pManual') + '</h3><div class="form">' + inp('bonus', t('pBonus'), r.bonus) + inp('subs', t('pAllow'), r.subs) + inp('ef', t('pEf'), r.efMan, t('pEfH')) + 
       inp('faltas', LL('Dias de faltas', 'Absence days'), r.faltasMan, (r.faltasAuto || 0) + ' · ' + t('pAutoW')) + inp('atraso', LL('Minutos de atraso', 'Late minutes'), r.atrasoMan, (r.lateAuto || 0) + ' · ' + t('pAutoW')) +
       '<label>' + t('role') + '<select id="pm_func"><option value="">—</option>' + (d.funcs || []).concat(r.func && (d.funcs || []).indexOf(r.func) < 0 ? [r.func] : []).map(f => '<option' + (f === r.func ? ' selected' : '') + '>' + esc(f) + '</option>').join('') + '</select></label>' +
     '<label class="full">' + t('notes') + '<input id="pm_nota" value="' + esc(r.nota) + '"></label><div class="act"><button class="btn" id="pm_b" onclick="paySave(' + r.id + ')">' + t('save') + '</button></div></div></div>') +
@@ -3285,7 +3288,7 @@ async function paySave(id) {
   const d = window._pay, r = d.rows.filter(x => x.id === id)[0];
   document.getElementById('pm_b').disabled = true;
   try {
-    await call('paySave', { periodo: d.periodo, id: id, nome: r.nome, bonus: val('pm_bonus'), subs: val('pm_subs'), ef: val('pm_ef'), outros: val('pm_outros'), nota: val('pm_nota'), inss: '', faltas: val('pm_faltas'), atraso: val('pm_atraso'), func: val('pm_func') });
+    await call('paySave', { periodo: d.periodo, id: id, nome: r.nome, bonus: val('pm_bonus'), subs: val('pm_subs'), ef: val('pm_ef'), outros: (r.outros || ''), nota: val('pm_nota'), inss: '', faltas: val('pm_faltas'), atraso: val('pm_atraso'), func: val('pm_func') });
     invalidate(); toast(t('saved')); await render(); payDetail(id);
   } catch (e) { toast(t('error') + ': ' + e); document.getElementById('pm_b').disabled = false; }
 }
@@ -3370,7 +3373,7 @@ function rcpHtml(r, via) {
   if (r.vFP) L.push(['Férias pagas', q(r.fpDias + ' dias'), r.vFP]);
   if (r.bonus) L.push(['Bónus', '', r.bonus]);
   if (r.subs) L.push(['Subsídios', '', r.subs]);
-  const R = [['Faltas', q((r.faltas || 0) + ' dias'), r.vFaltas], ['Atrasos', q((r.lateMin || 0) + ' min'), r.vAtraso], ['INSS', q(((d.cfg && d.cfg.a) || 3) + '%'), r.inss], ['Desc. dívida', '', r.loans], ['Outros', '', r.outros]];
+  const R = [['Faltas', q((r.faltas || 0) + ' dias'), r.vFaltas], ['Atrasos', q((r.lateMin || 0) + ' min'), r.vAtraso], ['INSS', q(((d.cfg && d.cfg.a) || 3) + '%'), r.inss], ['Desc. dívida', '', r.loans]].concat(r.outros ? [['Outros', '', r.outros]] : []);
   while (L.length < R.length) L.push(['', '', '']); while (R.length < L.length) R.push(['', '', '']);
   const cell = x => '<td>' + x[0] + ' ' + x[1] + '</td><td class="v">' + (x[0] ? m(x[2]) : '') + '</td>';
   const pk = d.periodo, mes = MES_PT[Number(pk.slice(5, 7)) - 1] + ' ' + pk.slice(0, 4);
