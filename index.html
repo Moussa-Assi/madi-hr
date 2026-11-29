@@ -325,11 +325,11 @@ const ST = {
   'Sem vencimento':{en:'Leave without pay',c:'bad'}, 'Licença de paternidade':{en:'Paternity leave',c:'inf'}, 'Luto':{en:'Bereavement leave',c:'inf'}, 'Casamento':{en:'Wedding leave',c:'inf'}, 'Férias pagas':{en:'Leave paid out',c:'inf'},
   'Por entrar':{en:'Not in yet',c:'off'}, 'Licença de parto':{en:'Maternity leave',c:'inf'}, 'Licença':{en:'Leave',c:'inf'}, 'Folga':{en:'Day off',c:'off'},
   'Domingo':{en:'Sunday',c:'off'}, 'Feriado':{en:'Holiday',c:'off'}, 'Tolerância':{en:'Tolerance day',c:'off'},
-  'Isento':{en:'Exempt',c:'ok'}, 'Serviço externo':{en:'Field work',c:'ok'}, 'Novo':{en:'Not started',c:'off'},
+  'Isento':{en:'Exempt',c:'ok'}, 'Gestão':{en:'Management',c:'inf'}, 'Serviço externo':{en:'Field work',c:'ok'}, 'Novo':{en:'Not started',c:'off'},
   'Máquina':{en:'Device fault',c:'inf'}, 'Energia':{en:'Power cut',c:'inf'}, 'Mercado':{en:'Market',c:'ok'},
   'Falta justificada':{en:'Excused absence',c:'inf'}, 'Baixa médica':{en:'Sick leave',c:'inf'}
 };
-const WORKED = ['Presente','Atraso','Saída antecipada','Atraso e saída antecipada','Confirmado','Isento','Serviço externo','Mercado'];
+const WORKED = ['Gestão','Presente','Atraso','Saída antecipada','Atraso e saída antecipada','Confirmado','Isento','Serviço externo','Mercado'];
 const ABS = ['Falta','Dispensa','Sem vencimento'];
 const NOT_DUE = ['Domingo','Folga','Feriado','Tolerância','Férias','Licença de parto','Licença','Novo','Falta justificada','Baixa médica','Licença de paternidade','Luto','Casamento'];
 const RESOLVE = ['Presente','Confirmado','Falta justificada','Baixa médica','Falta','Dispensa','Serviço externo','Mercado','Máquina','Energia','Folga','Férias','Licença','Isento'];
@@ -609,7 +609,7 @@ async function openPerson(id, focusDate) {
     modal(p.nome + ' · ' + id,
       '<button class="btn sec sm" onclick="reportForm(CUR.p.id)">' + t('report') + '</button> ' + (window.ROLE !== 'assistant' ? '<button class="btn sm" onclick="personForm(CUR.p)">✎ ' + t('edit') + '</button> <button class="btn sec sm" onclick="leaveForm(null, CUR.p.id)">' + t('newLeave') + '</button> <button class="btn sec sm" onclick="transferForm()">' + t('transferId') + '</button>' : ''),
       '<div id="inl"></div>' +
-      '<div class="info">' + [[t('entity'), p.ent], [LL('Sexo', 'Sex'), p.sexo === 'F' ? LL('Feminino', 'Female') : p.sexo === 'M' ? LL('Masculino', 'Male') : '—'], [t('dept'), p.dept], [t('role'), p.func], [t('schedule'), p.hor], [t('exempt'), yn(p.isento)], [t('dayoff'), folgaName(p.folga)], [t('payRule'), prName(p.regra)], [t('contractEnd'), p.fimContrato ? fmtDY(p.fimContrato) : t('none')],
+      '<div class="info">' + [[t('entity'), p.ent], [LL('Sexo', 'Sex'), p.sexo === 'F' ? LL('Feminino', 'Female') : p.sexo === 'M' ? LL('Masculino', 'Male') : '—'], [t('dept'), p.dept], [t('role'), p.func], [t('schedule'), p.hor], [t('exempt'), p.isento === 'Gestão' ? LL('Gestão', 'Management') : yn(p.isento)], [t('dayoff'), folgaName(p.folga)], [t('payRule'), prName(p.regra)], [t('contractEnd'), p.fimContrato ? fmtDY(p.fimContrato) : t('none')],
         [t('salary'), p.sal ? Number(p.sal).toLocaleString('pt-PT') : t('none')], [t('days'), (s.worked || 0) + '/' + (s.due || 0)], [t('absences'), s.abs || 0], [t('lateMin'), s.lateM || 0], [t('earlyMin'), s.earlyM || 0], [t('checkN'), s.chk || 0]]
         .map(x => '<div><small>' + x[0] + '</small>' + esc(x[1]) + '</div>').join('') + '</div>' +
       (p.notas ? '<div class="info"><div style="grid-column:1/-1"><small>' + t('notes') + '</small>' + esc(p.notas) + '</div></div>' : '') +
@@ -696,7 +696,7 @@ async function personForm(p) {
     lsel('ent', t('entity'), meta.ent) + lsel('dept', t('dept'), meta.dept) +
     lsel('loc', t('location'), meta.loc) + lsel('func', t('role'), meta.func) +
     sel('hor', t('schedule'), meta.hor.map(h => [h, h])) +
-    sel('isento', t('exempt'), [['Não', t('no')], ['Sim', t('yes')]]) +
+    sel('isento', t('exempt'), [['Não', t('no')], ['Sim', t('yes')], ['Gestão', LL('Gestão — não conta faltas nem atrasos', 'Management — no absence or lateness counted')]]) +
     sel('folga', t('dayoff'), [['', t('noDayoff')]].concat(WD_PT.map((d, i) => [d, T[LANG].wdNames[i]]))) +
     inp('adm', t('admission'), 'date') + inp('contrato', t('contract'), 'text', 'list="dl_contrato"') +
     inp('sal', t('salary'), 'number', 'step="0.01"') + inp('outras', t('other'), 'number', 'step="0.01"') +
@@ -782,8 +782,8 @@ function renderRange(d) {
 
 /* ---------- Presence grid (person × day) ---------- */
 const SHORT = {
-  pt: { 'Presente':'P','Atraso':'A','Saída antecipada':'S','Atraso e saída antecipada':'AS','Verificar':'V','Falta':'F','Dispensa':'D','Confirmado':'C','Férias':'FÉ','Licença de parto':'LP','Licença':'L','Folga':'FO','Domingo':'DO','Feriado':'FR','Tolerância':'T','Isento':'I','Serviço externo':'SE','Novo':'N','Máquina':'M','Energia':'E','Mercado':'ME','Falta justificada':'FJ','Baixa médica':'BM','Sem vencimento':'SV','Licença de paternidade':'LPA','Luto':'LU','Casamento':'CA','Férias pagas':'FP','Por entrar':'PE' },
-  en: { 'Presente':'P','Atraso':'L','Saída antecipada':'LE','Atraso e saída antecipada':'LL','Verificar':'CK','Falta':'AB','Dispensa':'UL','Confirmado':'CF','Férias':'VC','Licença de parto':'ML','Licença':'LV','Folga':'DO','Domingo':'SU','Feriado':'HO','Tolerância':'TD','Isento':'EX','Serviço externo':'FW','Novo':'NS','Máquina':'DF','Energia':'PC','Mercado':'MK','Falta justificada':'XA','Baixa médica':'SL','Sem vencimento':'LW','Licença de paternidade':'PL','Luto':'BL','Casamento':'WL','Férias pagas':'PO','Por entrar':'NI' }
+  pt: { 'Presente':'P','Atraso':'A','Saída antecipada':'S','Atraso e saída antecipada':'AS','Verificar':'V','Falta':'F','Dispensa':'D','Confirmado':'C','Férias':'FÉ','Licença de parto':'LP','Licença':'L','Folga':'FO','Domingo':'DO','Feriado':'FR','Tolerância':'T','Isento':'I','Gestão':'G','Serviço externo':'SE','Novo':'N','Máquina':'M','Energia':'E','Mercado':'ME','Falta justificada':'FJ','Baixa médica':'BM','Sem vencimento':'SV','Licença de paternidade':'LPA','Luto':'LU','Casamento':'CA','Férias pagas':'FP','Por entrar':'PE' },
+  en: { 'Presente':'P','Atraso':'L','Saída antecipada':'LE','Atraso e saída antecipada':'LL','Verificar':'CK','Falta':'AB','Dispensa':'UL','Confirmado':'CF','Férias':'VC','Licença de parto':'ML','Licença':'LV','Folga':'DO','Domingo':'SU','Feriado':'HO','Tolerância':'TD','Isento':'EX','Gestão':'MG','Serviço externo':'FW','Novo':'NS','Máquina':'DF','Energia':'PC','Mercado':'MK','Falta justificada':'XA','Baixa médica':'SL','Sem vencimento':'LW','Licença de paternidade':'PL','Luto':'BL','Casamento':'WL','Férias pagas':'PO','Por entrar':'NI' }
 };
 function renderGrid(d) {
   const rows = d.rows.filter(r => byDept(r, 3) && byName(r[2]));
