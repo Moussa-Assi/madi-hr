@@ -113,6 +113,13 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 .opg{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;padding:12px 14px}.opc{border:1px solid var(--line);border-radius:10px;padding:12px}.opt{display:flex;justify-content:space-between;align-items:center;font-size:15px}.opr{font-size:13px;margin:6px 0 10px}
 .opn{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;text-align:center;margin-bottom:10px}.opn div{background:#fafbfc;border-radius:8px;padding:6px 2px}.opn b{display:block;font-size:17px}.opn span{font-size:10px;color:var(--mut)}.opn .cok b{color:var(--ok)}
 .ops{display:flex;flex-wrap:wrap;gap:3px}.ops i,.opleg i{display:inline-block;width:14px;height:14px;border-radius:3px}.o-ok{background:var(--ok);opacity:.75}.o-late{background:var(--bad)}.o-no{background:#f0a030}.opw{font-size:12px;margin-top:8px;line-height:1.5}.opleg{padding:0 14px 12px;font-size:12px;color:var(--mut);display:flex;gap:6px;align-items:center;flex-wrap:wrap}.opleg i{vertical-align:middle;margin-left:8px}
+.mrg{display:grid;gap:12px}.mrc{background:#fff;border:1px solid var(--line);border-left:5px solid var(--ok);border-radius:10px;padding:14px 16px;display:grid;gap:10px}.mrc.lv3{border-left-color:var(--bad)}.mrc.lv2{border-left-color:var(--late)}
+.mrh{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.mrh b{font-size:15px}.mrd{font-size:14px}.mrtag{display:inline-block;background:var(--infb);color:var(--inf);font-size:11px;font-weight:700;padding:2px 8px;border-radius:9px;margin-right:6px;text-transform:uppercase;letter-spacing:.02em}
+.mrm{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px}.mrm div{background:#fafbfc;border-radius:8px;padding:6px 10px;font-size:13px;font-weight:600}.mrm span{display:block;font-size:11px;color:var(--mut);font-weight:500}
+.mrf{margin:0;padding:0;list-style:none;display:grid;gap:4px}.mrf li{font-size:13px;padding:6px 10px;border-radius:6px}.mrf li.b{background:var(--badb);color:var(--bad)}.mrf li.b:before{content:'⛔ '}.mrf li.l{background:var(--lateb);color:var(--late)}.mrf li.l:before{content:'⚠ '}
+.mri{font-size:12px;color:var(--mut)}.mrw{background:#f6f8fc;border:1px solid var(--line);border-left:3px solid var(--inf);border-radius:8px;padding:8px 12px;font-size:13px;line-height:1.5}.mrw b{display:block;margin-bottom:2px}
+.mrb{height:6px;background:var(--offb);border-radius:3px;overflow:hidden;margin:4px 0}.mrb i{display:block;height:100%;background:var(--pri2)}
+
 .dash td.h-ok{background:var(--okb);color:var(--ok);font-weight:600}.dash td.h-mid{background:var(--lateb);color:var(--late);font-weight:600}.dash td.h-bad{background:var(--badb);color:var(--bad);font-weight:600}
 
 .colg{vertical-align:middle;margin-right:6px;object-fit:contain}.chip .colg{margin:-3px 6px -3px 0}
@@ -444,6 +451,7 @@ const coCode = ent => { const s = String(ent || '').trim(); return /^cpcm/i.test
 const coLogo = (ent, h) => { const c = coCode(ent); return c ? '<img class="colg" src="' + LOGO[c] + '" alt="" style="height:' + (h || 16) + 'px">' : ''; };
 async function render() {
   try {
+    if (!REL_BG && window.KEY) setTimeout(relBackground, 5000);
     if (VIEW === 'today') return (DAY2 && DAY2 > DAY) ? renderRange(await need('range', { from: DAY, to: DAY2 })) : renderDay(await need('day', { date: DAY }));
     if (VIEW === 'grid') { if (!G.from) { const m = await need('month'); G.from = m.from; G.to = m.to < todayStr() ? m.to : todayStr(); } return renderGrid(await need('range', { from: G.from, to: G.to })); }
     if (VIEW === 'month') return renderMonth(await need('month', window.MPREV ? { prev: 1 } : undefined));
@@ -2227,57 +2235,116 @@ async function relHash(b64, mime) {
     } catch (e) { res(''); } }; im.onerror = () => res(''); im.src = 'data:' + (mime || 'image/jpeg') + ';base64,' + b64;
   });
 }
-let REL = null, REL_RUN = false;
-async function relRun() {
+let REL = null, REL_RUN = false, REL_TAB = 'rev', REL_BG = false;
+async function relRun(quiet) {
   if (REL_RUN) return; REL_RUN = true;
-  const box = document.getElementById('rel_prog');
   let k = 0;
   try {
     for (;;) {
       const r = await call('relmed', { op: 'next' });
       if (r.done) break;
-      k++; if (box) box.innerHTML = '⏳ ' + LL('A ler', 'Reading') + ' Nº ' + r.n + ' · ' + esc(r.nome) + (r.ok ? ' ✓' : ' ⚠ ' + esc(r.err)) + ' · ' + LL('faltam ', 'left ') + r.left;
+      k++; const box = document.getElementById('rel_prog');
+      if (box) box.innerHTML = '<div class="mrb"><i style="width:' + Math.round(k / (k + r.left) * 100) + '%"></i></div>⏳ ' + LL('A ler', 'Reading') + ' Nº ' + r.n + ' · ' + esc(r.nome) + (r.ok ? ' ✓' : ' ⚠ ' + esc(r.err)) + ' · ' + LL('faltam ', 'left ') + r.left;
       if (r.img) { const fp = await relHash(r.img, r.mime); if (fp) await call('relmed', { op: 'fp', n: r.n, fp: fp }); }
-      if (r.stop) { toast(r.err); break; }
+      if (r.stop) { if (!quiet || VIEW === 'rel') toast(r.err); break; }
     }
-  } catch (e) { toast(t('error') + ': ' + (e.message || e)); }
+  } catch (e) { if (!quiet) toast(t('error') + ': ' + (e.message || e)); }
   REL_RUN = false;
   if (VIEW === 'rel') renderRel(true);
+}
+/* read new reports in the background whenever the owner uses the app (no need to keep this tab open) */
+async function relBackground() {
+  if (REL_BG || window.ROLE === 'assistant') return; REL_BG = true;
+  try { const r = await call('relmed', { op: 'pend' }); if (r.pendentes) relRun(true); } catch (e) { }
+}
+const REL_HOW = {
+  naoVal: LL('Não aceite como justificação. Peça ao trabalhador o documento certo (atestado, comparência ou óbito) em 2 dias; sem ele, a falta fica injustificada.', 'Do not accept it. Ask the worker for the right document (sick note, attendance or death certificate) within 2 days; without it the absence stays unjustified.'),
+  nome: LL('Confirme no BI: as pessoas usam o nome comum, mas aqui nenhuma palavra bate. Se o documento é de outra pessoa (filho, familiar), não justifica a falta do próprio — fale com o trabalhador.', 'Check the BI: people use their common name, but no word matches here. If the paper is about someone else (child, relative), it does not justify the worker\'s own absence — talk to the worker.'),
+  ano: LL('Sinal forte de documento reutilizado. Compare a data no papel original; ligue para a unidade sanitária a confirmar. Sem explicação válida: falta injustificada e infração (art. 115.º, n.º 2).', 'Strong sign of a reused document. Check the date on the original; call the health unit to confirm. Without a valid explanation: unjustified absence and infraction (art. 115(2)).'),
+  data: LL('As datas não batem. Veja o original e pergunte ao trabalhador; se a data foi trocada, trate como documento falso.', 'Dates don\'t match. Check the original and ask the worker; if the date was changed, treat it as a false document.'),
+  fora: LL('Só os dias dentro do período de repouso estão justificados. Mude os outros dias para Falta.', 'Only the days inside the rest period are justified. Change the other days to Falta.'),
+  comp: LL('Uma declaração de comparência só cobre o dia da consulta. Os outros dias precisam de atestado com dias de repouso.', 'An attendance note only covers the consultation day. Other days need a sick note with rest days.'),
+  tarde: LL('Emitido muito depois da falta: peça explicação. Documentos feitos depois são o padrão mais comum de compra.', 'Issued long after the absence: ask why. Papers made afterwards are the most common pattern of bought documents.'),
+  carimbo: LL('Sem carimbo não é válido (o próprio papel o diz). Devolva para carimbar em 2 dias.', 'Not valid without a stamp (the paper itself says so). Send it back to be stamped within 2 days.'),
+  assin: LL('Sem assinatura não é válido. Devolva para assinar em 2 dias.', 'Not valid without a signature. Send it back to be signed within 2 days.'),
+  alter: LL('Veja o original com luz: tinta e letra diferentes no mesmo campo, números escritos por cima. Se confirmar, ligue para a unidade sanitária.', 'Check the original under light: different ink or hand in the same field, digits written over. If confirmed, call the health unit.'),
+  dup: LL('Dois documentos com o mesmo número: um deles é cópia. Confirme na unidade sanitária qual é o verdadeiro.', 'Two documents with the same number: one is a copy. Ask the health unit which one is real.'),
+  papel: LL('Duas pessoas com uma foto/papel quase igual: pode ser o mesmo talão comprado. Ponha os dois lado a lado (Ver documento).', 'Two people with an almost identical photo/paper: may be the same bought slip. Compare them side by side (View document).'),
+  mesmo: LL('A mesma foto foi usada duas vezes. Confirme se é a mesma falta.', 'The same photo was used twice. Check it is the same absence.'),
+  muitos: LL('Muitos documentos no período: converse com o trabalhador. Com mais de 5 dias de doença no trimestre pode enviá-lo à Junta de Saúde (art. 113.º).', 'Many documents in the period: talk to the worker. With more than 5 sick days in a quarter you may send him to the Health Board (art. 113).'),
+  segsex: LL('Padrão segunda/sexta: típico de faltas para alargar o fim de semana. Acompanhe.', 'Monday/Friday pattern: typical of absences to stretch the weekend. Keep watching.'),
+  insts: LL('Vários centros de saúde diferentes: pode indicar documentos comprados em vários sítios.', 'Several different health centres: may indicate papers bought in different places.')
+};
+const relLv = n => n >= 3 ? ['s-bad', '⛔', LL('Grave', 'Serious')] : n === 2 ? ['s-late', '⚠', LL('Verificar', 'To check')] : ['s-off', 'ℹ', LL('Info', 'Info')];
+const relTipo = a => ({ atestado: LL('Atestado', 'Sick note'), declaracao_comparencia: LL('Declaração de comparência', 'Attendance note'), relatorio: LL('Relatório', 'Report'), obito: LL('Boletim de óbito', 'Death certificate'), guia: 'Guia', receita: LL('Receita', 'Prescription') })[a.tipo] || LL('Outro', 'Other');
+function relCard(x) {
+  const a = x.ai || {}, F = x.flags || [], hi = F.filter(f => f[2] >= 2), info = F.filter(f => f[2] < 2), lv = relLv(x.nivel || 0);
+  const how = [...new Set(hi.map(f => f[0]))].filter(c => REL_HOW[c]).slice(0, 3);
+  const rv = x.rev;
+  return '<div class="mrc lv' + (x.nivel || 0) + '"><div class="mrh"><div><b>' + esc(x.nome) + '</b> <span class="muted">' + esc(x.dept || '') + ' · Nº ' + x.n + '</span>' +
+    '<div class="muted" style="font-size:12px">' + LL('Falta: ', 'Absence: ') + (x.datas || []).map(d => fmtD(d)).join(', ') + '</div></div>' +
+    (rv ? '<span class="st ' + (rv.dec === 'ok' ? 's-ok' : 's-bad') + '">' + (rv.dec === 'ok' ? '✓ ' + LL('Válido', 'Valid') : '✗ ' + LL('Não válido', 'Not valid')) + '</span>' : hi.length ? '<span class="st ' + lv[0] + '">' + lv[1] + ' ' + lv[2] + '</span>' : '<span class="st s-ok">✓ ' + LL('Sem problemas', 'No issues') + '</span>') + '</div>' +
+    '<div class="mrd"><span class="mrtag">' + relTipo(a) + '</span> 🏥 <b>' + esc(a.instituicao || '—') + '</b>' + (a.medico ? ' · ' + esc(a.medico) : '') + '</div>' +
+    '<div class="mrm">' + [[LL('Data no documento', 'Date on paper'), (a.data_evento || a.data_emissao) ? fmtD(a.data_evento || a.data_emissao) : '—'], [LL('Repouso', 'Rest'), a.repouso_de ? fmtD(a.repouso_de) + ' → ' + fmtD(a.repouso_ate) : a.n_dias ? a.n_dias + ' d' : '—'],
+      [LL('Nome no papel', 'Name on paper'), esc(String((a.tipo === 'obito' ? a.nome_trabalhador_nota : a.nome_paciente) || '—').replace(/\s*\(.*?\)/g, ''))], [LL('Carimbo / assinatura', 'Stamp / signature'), (a.tem_carimbo ? '✓' : '✗') + ' / ' + (a.tem_assinatura ? '✓' : '✗')]].map(v => '<div><span>' + v[0] + '</span>' + v[1] + '</div>').join('') + '</div>' +
+    (hi.length ? '<ul class="mrf">' + hi.sort((p, q) => q[2] - p[2]).map(f => '<li class="' + (f[2] >= 3 ? 'b' : 'l') + '">' + esc(LL(f[1], f[3] || f[1])) + '</li>').join('') + '</ul>' : '') +
+    (info.length ? '<div class="mri">' + info.map(f => 'ℹ ' + esc(LL(f[1], f[3] || f[1]))).join(' · ') + '</div>' : '') +
+    (how.length && !rv ? '<div class="mrw"><b>' + LL('O que fazer', 'What to do') + '</b>' + how.map(c => '<div>→ ' + REL_HOW[c] + '</div>').join('') + '</div>' : '') +
+    (rv && rv.nota ? '<div class="mri">📝 ' + esc(rv.nota) + ' · ' + esc(rv.em || '') + '</div>' : '') +
+    '<div class="ltrow"><button class="btn sec sm" onclick="viewDoc(' + x.n + ')">📄 ' + LL('Ver documento', 'View document') + '</button>' +
+    (rv ? '<button class="btn sec sm" onclick="relRev(' + x.n + ',\'\')">↶ ' + LL('Desfazer decisão', 'Undo decision') + '</button>' :
+      '<button class="btn sm" style="background:var(--ok)" onclick="relRev(' + x.n + ',\'ok\')">✓ ' + LL('Válido', 'Valid') + '</button><button class="btn sm" style="background:var(--bad)" onclick="relRev(' + x.n + ',\'nv\')">✗ ' + LL('Não válido', 'Not valid') + '</button>') +
+    ((x.nivel >= 3 && !rv) || (rv && rv.dec === 'nv') ? '<button class="btn sec sm" onclick="relInf(' + x.n + ')">⚖ ' + LL('Abrir infração', 'Open infraction') + '</button>' : '') +
+    '<button class="btn sec sm" onclick="relRedo(' + x.n + ')">↻ ' + LL('Reler', 'Read again') + '</button></div></div>';
+}
+async function relRev(n, dec) {
+  let nota = '';
+  if (dec === 'nv') { nota = prompt(LL('Motivo (opcional) — ex.: "centro de saúde não confirma a consulta"', 'Reason (optional) — e.g. "health centre does not confirm the visit"'), '') ; if (nota === null) return; }
+  try { await call('relmed', { op: 'rev', n: n, dec: dec, nota: nota }); toast(dec === 'nv' ? LL('Marcado como não válido. Mude o dia para Falta e, se quiser, abra a infração.', 'Marked not valid. Change the day to Falta and, if you wish, open an infraction.') : LL('Guardado', 'Saved')); renderRel(true); } catch (e) { toast(String(e.message || e)); }
 }
 async function renderRel(noRun) {
   const main = document.getElementById('main');
   try {
     REL = await call('relmed', {});
-    const R = REL, sus = R.rows.filter(x => x.flags.length), ok = R.rows.filter(x => !x.flags.length);
+    const R = REL, open = R.rows.filter(x => !x.rev), toRev = open.filter(x => x.nivel >= 2), clean = open.filter(x => x.nivel < 2), done = R.rows.filter(x => x.rev);
+    const ser = toRev.filter(x => x.nivel >= 3).length, chk = toRev.length - ser;
     const alT = { junta: ['🩺', LL('Junta de Saúde possível', 'Health board possible'), 's-late'], disc: ['⚖', LL('Processo disciplinar possível', 'Disciplinary process possible'), 's-bad'], abandono: ['🚪', LL('Presunção de abandono', 'Presumed abandonment'), 's-bad'] };
-    const a = x => x.ai || {};
-    const card = x => '<div class="pc"><div class="row"><b>' + esc(x.nome) + '</b><span class="muted">Nº ' + x.n + ' · ' + esc(x.dept || '') + ' · ' + (x.datas || []).map(d => fmtD(d).slice(0, 5)).join(', ') + '</span>' + (x.flags.length ? '<span class="st s-bad">' + x.flags.length + ' ' + LL('sinal(is)', 'flag(s)') + '</span>' : '<span class="st s-ok">✓</span>') + '</div>' +
-      '<div class="row" style="font-size:13px">🏥 <b>' + esc(a(x).instituicao || '—') + '</b>' + (a(x).local ? ' · ' + esc(a(x).local) : '') + ' · 👨‍⚕️ ' + esc(a(x).medico || '—') + (a(x).medico_numero ? ' (' + esc(a(x).medico_numero) + ')' : '') + (a(x).numero_documento ? ' · Doc. ' + esc(a(x).numero_documento) : '') + '</div>' +
-      '<div class="row muted" style="font-size:12px">' + LL('Emitido ', 'Issued ') + (a(x).data_emissao ? fmtD(a(x).data_emissao) : '—') + ' · ' + LL('repouso ', 'rest ') + (a(x).repouso_de ? fmtD(a(x).repouso_de) : '—') + ' → ' + (a(x).repouso_ate ? fmtD(a(x).repouso_ate) : '—') + (a(x).n_dias ? ' (' + a(x).n_dias + ' ' + LL('dias', 'days') + ')' : '') +
-        ' · ' + LL('carimbo ', 'stamp ') + (a(x).tem_carimbo ? '✓' : '✗') + ' · ' + LL('assinatura ', 'signature ') + (a(x).tem_assinatura ? '✓' : '✗') + (a(x).nome_paciente ? ' · ' + LL('nome no doc.: ', 'name on doc: ') + esc(a(x).nome_paciente) : '') + '</div>' +
-      (x.flags.length ? '<div class="row" style="flex-direction:column;align-items:flex-start;gap:2px">' + x.flags.map(f => '<span style="font-size:13px">⚠ ' + esc(f[1]) + '</span>').join('') + '</div>' : '') +
-      '<div class="row ltrow"><button class="btn sec sm" onclick="viewDoc(' + x.n + ')">📄 ' + LL('Ver documento', 'View document') + '</button>' +
-      (x.flags.length ? '<button class="btn sec sm" onclick="relInf(' + x.n + ')">⚖ ' + LL('Abrir infração', 'Open infraction') + '</button>' : '') +
-      '<button class="btn sec sm" onclick="relRedo(' + x.n + ')">↻ ' + LL('Reler', 'Read again') + '</button></div></div>';
-    const rank = (L, title) => '<div class="card tw"><h3>' + title + '</h3><table><tr><th>' + LL('Nome', 'Name') + '</th><th class="n">' + LL('Relatórios', 'Reports') + '</th><th class="n">' + LL('Trabalhadores', 'Workers') + '</th><th class="n">' + LL('Dias', 'Days') + '</th><th class="n">' + LL('Com sinais', 'Flagged') + '</th><th>' + LL('Quem', 'Who') + '</th></tr>' +
-      (L.length ? L.slice(0, 30).map(o => '<tr' + (o.trab >= 3 || o.flag >= 2 ? ' style="background:var(--lateb)"' : '') + '><td><b>' + esc(o.nome) + '</b></td><td class="n">' + o.n + '</td><td class="n">' + o.trab + '</td><td class="n">' + o.dias + '</td><td class="n">' + (o.flag || '') + '</td><td class="muted" style="font-size:12px">' + esc(o.nomes.join(', ')) + '</td></tr>').join('') : '<tr><td colspan="6" class="muted">' + LL('Ainda sem relatórios lidos.', 'No reports read yet.') + '</td></tr>') + '</table></div>';
-    main.innerHTML = '<div class="bar"><h3 style="margin:0">🩺 ' + LL('Relatórios médicos e faltas', 'Medical reports & absences') + '</h3><span class="sp"></span>' +
-      (R.temChave ? '<span class="muted" style="font-size:12px">' + esc(R.prov === 'claude' ? 'Claude' : 'Gemini') + '</span>' + (R.pendentes ? ' <button class="btn" onclick="relRun()">🔍 ' + LL('Ler ' + R.pendentes + ' relatório(s) novo(s)', 'Read ' + R.pendentes + ' new report(s)') + '</button>' : '') : '<button class="btn" onclick="SETV=\'ia\';go(\'set\')">' + LL('Ligar a IA nas Definições', 'Connect the AI in Settings') + '</button>') + '</div>' +
-      '<div class="card" style="padding:10px 14px;margin-bottom:10px"><b>🤖 ' + LL('Leitura pela IA', 'AI reading') + ':</b> ' + (R.lidos || 0) + ' ' + LL('lido(s)', 'read') + ' · ' + (R.pendentes || 0) + ' ' + LL('à espera', 'waiting') + (R.falhados ? ' · <span style="color:var(--bad,#c00)">' + R.falhados + ' ' + LL('com erro', 'failed') + '</span>' : '') +
-      (R.ultErro ? '<div style="margin-top:6px;padding:8px 10px;border-radius:6px;background:var(--lateb,#fff3e0);font-size:13px">⚠ ' + esc(R.ultErro) + (R.ultErroEm ? ' <span class="muted">(' + esc(R.ultErroEm) + ')</span>' : '') + '</div>' : '') +
-      (R.falhados ? ' <button class="btn sec sm" style="margin-top:6px" onclick="relRetry()">↻ ' + LL('Tentar de novo os que falharam', 'Retry the failed ones') + '</button>' : '') +
-      '<div id="rel_prog" class="muted" style="margin-top:6px"></div></div>' +
-      '<div class="card"><h3>⚖ ' + LL('Alertas da Lei do Trabalho', 'Labour law alerts') + ' (' + R.alertas.length + ')</h3><div style="padding:6px 14px 12px">' +
-      (R.alertas.length ? R.alertas.map(x => '<div style="margin:4px 0"><span class="st ' + alT[x.tipo][2] + '">' + alT[x.tipo][0] + ' ' + alT[x.tipo][1] + '</span> <b>' + esc(x.nome) + '</b> <span class="muted">' + esc(x.dept || '') + '</span> — ' + esc(x.txt) + '</div>').join('') : '<span class="muted">' + LL('Nenhum alerta.', 'No alerts.') + '</span>') +
-      '<div class="muted" style="font-size:12px;margin-top:8px">' + LL('Art. 113.º: Junta de Saúde com mais de 5 dias de doença por trimestre ou mais de 15 seguidos. Art. 115.º: processo disciplinar com 3 faltas injustificadas seguidas ou 6 no semestre; 15 seguidas = presunção de abandono.', 'Art. 113: health board with more than 5 sick days per quarter or more than 15 in a row. Art. 115: disciplinary process with 3 unjustified absences in a row or 6 in a semester; 15 in a row = presumed abandonment.') + '</div></div></div>' +
-      '<div class="card"><h3>⚠ ' + LL('Relatórios com sinais', 'Flagged reports') + ' (' + sus.length + ')</h3><div class="pend" style="padding:10px">' + (sus.length ? sus.map(card).join('') : '<div class="muted">' + LL('Nenhum relatório com sinais.', 'No flagged reports.') + '</div>') + '</div></div>' +
-      rank(R.inst, '🏥 ' + LL('Ranking das instituições', 'Institution ranking')) + rank(R.med, '👨‍⚕️ ' + LL('Ranking dos médicos', 'Doctor ranking')) +
-      (ok.length ? '<details class="card"><summary style="padding:12px 14px;cursor:pointer"><b>' + LL('Relatórios sem sinais', 'Reports without flags') + ' (' + ok.length + ')</b></summary><div class="pend" style="padding:10px">' + ok.map(card).join('') + '</div></details>' : '');
+    const total = R.lidos + R.pendentes + (R.falhados || 0);
+    const tabs = [['rev', LL('Para rever', 'To review') + ' (' + toRev.length + ')'], ['ok', LL('Sem problemas', 'No issues') + ' (' + clean.length + ')'], ['done', LL('Decididos', 'Decided') + ' (' + done.length + ')'], ['rank', LL('Clínicas e médicos', 'Clinics & doctors')], ['law', LL('Alertas da lei', 'Law alerts') + ' (' + R.alertas.length + ')'], ['how', LL('Como funciona', 'How it works')]];
+    const rank = (L, title) => '<div class="card tw"><h3>' + title + '</h3><table><tr><th>' + LL('Nome', 'Name') + '</th><th class="n">' + LL('Documentos', 'Documents') + '</th><th class="n">' + LL('Trabalhadores', 'Workers') + '</th><th class="n">' + LL('Dias', 'Days') + '</th><th class="n">' + LL('Graves', 'Serious') + '</th><th>' + LL('Quem', 'Who') + '</th></tr>' +
+      (L.length ? L.slice(0, 30).map(o => '<tr' + (o.trab >= 3 || o.flag >= 2 ? ' style="background:var(--lateb)"' : '') + '><td><b>' + esc(o.nome) + '</b></td><td class="n">' + o.n + '</td><td class="n">' + o.trab + '</td><td class="n">' + o.dias + '</td><td class="n">' + (o.flag || '') + '</td><td class="muted" style="font-size:12px">' + esc(o.nomes.join(', ')) + '</td></tr>').join('') : '<tr><td colspan="6" class="muted">' + LL('Ainda sem documentos lidos.', 'No documents read yet.') + '</td></tr>') + '</table></div>';
+    let body = '';
+    if (REL_TAB === 'rev') body = toRev.length ? toRev.map(relCard).join('') : '<div class="card" style="padding:16px">✓ ' + LL('Nada para rever.', 'Nothing to review.') + '</div>';
+    else if (REL_TAB === 'ok') body = '<p class="muted">' + LL('A IA não encontrou problemas. Pode marcá-los como válidos ou deixá-los assim.', 'The AI found no problems. You can mark them valid or leave them.') + '</p>' + clean.map(relCard).join('');
+    else if (REL_TAB === 'done') body = done.length ? done.map(relCard).join('') : '<div class="card muted" style="padding:16px">' + LL('Ainda não decidiu nenhum documento.', 'No decisions yet.') + '</div>';
+    else if (REL_TAB === 'rank') body = '<p class="muted">' + LL('Linhas a laranja: a mesma clínica ou médico aparece em 3 ou mais trabalhadores, ou tem 2 ou mais documentos graves — vale a pena ligar e confirmar.', 'Orange rows: the same clinic or doctor appears for 3 or more workers, or has 2 or more serious documents — worth calling to confirm.') + '</p>' + rank(R.inst, '🏥 ' + LL('Unidades sanitárias', 'Health units')) + rank(R.med, '👨‍⚕️ ' + LL('Médicos / técnicos', 'Doctors / clinicians'));
+    else if (REL_TAB === 'law') body = '<div class="card"><div style="padding:10px 14px">' + (R.alertas.length ? R.alertas.map(x => '<div class="att"><span class="st ' + alT[x.tipo][2] + '">' + alT[x.tipo][0] + ' ' + alT[x.tipo][1] + '</span><span class="atx"><b>' + esc(x.nome) + '</b> <span class="muted">' + esc(x.dept || '') + '</span> — ' + esc(x.txt) + '</span></div>').join('') : '<span class="muted">' + LL('Nenhum alerta.', 'No alerts.') + '</span>') +
+      '<div class="mrw" style="margin-top:10px"><b>' + LL('O que fazer', 'What to do') + '</b><div>→ ' + LL('Antes de agir, confirme que esses dias não são férias, dispensa ou baixa ainda por lançar.', 'Before acting, make sure those days are not leave, dispensa or sick leave not yet entered.') + '</div><div>→ ' + LL('Processo disciplinar: abra a infração (separador Infrações) e entregue a nota de culpa em 30 dias (art. 70.º).', 'Disciplinary process: open the infraction (Infractions tab) and deliver the nota de culpa within 30 days (art. 70).') + '</div><div>→ ' + LL('Abandono (15 faltas seguidas): envie carta registada ao trabalhador para a morada conhecida antes de dar o contrato por terminado (art. 115.º, n.º 3).', 'Abandonment (15 in a row): send a registered letter to the worker\'s known address before treating the contract as ended (art. 115(3)).') + '</div><div>→ ' + LL('Junta de Saúde: mais de 5 dias de doença no trimestre ou mais de 15 seguidos (art. 113.º); recusar ir é infração.', 'Health board: more than 5 sick days in a quarter or more than 15 in a row (art. 113); refusing to go is an infraction.') + '</div></div></div></div>';
+    else body = '<div class="card" style="padding:14px 18px;line-height:1.6"><ol style="margin:0;padding-left:18px">' +
+      '<li>' + LL('A Yorna aprova a justificação com a foto do documento, como sempre. Não escreve mais nada.', 'Yorna approves the justification with the document photo, as always. She types nothing else.') + '</li>' +
+      '<li>' + LL('Sempre que abre a app, a IA lê sozinha os documentos novos (não precisa de ficar nesta página).', 'Whenever you open the app, the AI reads the new documents by itself (you don\'t need to stay on this page).') + '</li>' +
+      '<li>' + LL('A IA tira: tipo de documento, unidade sanitária, médico, nome, datas, dias de repouso, carimbo e assinatura, e sinais de alteração. Nunca o diagnóstico.', 'The AI extracts: document type, health unit, doctor, name, dates, rest days, stamp and signature, and signs of alteration. Never the diagnosis.') + '</li>' +
+      '<li>' + LL('A app compara com a falta e com os outros documentos (mesma foto/papel, mesmo número, muitos documentos, padrão segunda/sexta).', 'The app compares with the absence and with the other documents (same photo/paper, same number, many documents, Monday/Friday pattern).') + '</li>' +
+      '<li><b>⛔ ' + LL('Grave', 'Serious') + '</b>: ' + LL('data de outro ano ou que não bate, nome de outra pessoa, número ou papel repetido, alteração clara. ', 'date from another year or that doesn\'t match, another person\'s name, repeated number or paper, clear alteration. ') + '<b>⚠ ' + LL('Verificar', 'To check') + '</b>: ' + LL('sem carimbo/assinatura, emitido tarde, padrões. ', 'no stamp/signature, issued late, patterns. ') + '<b>ℹ Info</b>: ' + LL('normal, não é problema (fotocópia, só comparência…).', 'normal, not a problem (photocopy, attendance only…).') + '</li>' +
+      '<li>' + LL('Para cada um em "Para rever": abra o documento, siga o "O que fazer", e carregue em ✓ Válido ou ✗ Não válido. Se não for válido, mude o dia para Falta e, se quiser, abra a infração (já vem preenchida).', 'For each one in "To review": open the document, follow "What to do", and press ✓ Valid or ✗ Not valid. If not valid, change the day to Falta and, if you wish, open the infraction (pre-filled).') + '</li>' +
+      '<li>' + LL('Nomes: os trabalhadores usam o nome comum e o papel tem o nome do BI — basta uma palavra do nome bater (com pequenas diferenças de escrita).', 'Names: workers use their common name and the paper has the BI name — one matching word is enough (small spelling differences allowed).') + '</li></ol></div>';
+    main.innerHTML = '<div class="d3"><div class="dh"><div><div class="dt">🩺 ' + LL('Relatórios médicos', 'Medical reports') + '</div><div class="muted">' + LL('Justificações com documento, lidas pela IA', 'Justifications with a document, read by the AI') + ' · ' + (R.temChave ? esc(R.prov === 'claude' ? 'Claude' : 'Gemini') : LL('IA desligada', 'AI off')) + '</div></div><span class="sp"></span>' +
+      (!R.temChave ? '<button class="btn" onclick="SETV=\'ia\';go(\'set\')">' + LL('Ligar a IA nas Definições', 'Connect the AI in Settings') + '</button>' : R.pendentes && !REL_RUN ? '<button class="btn" onclick="relRun()">🔍 ' + LL('Ler ' + R.pendentes + ' agora', 'Read ' + R.pendentes + ' now') + '</button>' : '') + '</div>' +
+      '<div class="k3s">' +
+      '<div class="k3"><div class="k3l">' + LL('Lidos pela IA', 'Read by AI') + '</div><div class="k3v">' + R.lidos + '<small> / ' + total + '</small></div><div class="k3f"><span class="muted">' + (R.pendentes ? R.pendentes + ' ' + LL('à espera', 'waiting') : LL('todos lidos', 'all read')) + '</span></div></div>' +
+      '<div class="k3 bad"><div class="k3l">⛔ ' + LL('Graves', 'Serious') + '</div><div class="k3v">' + ser + '</div><div class="k3f"><span class="muted">' + LL('por decidir', 'to decide') + '</span></div></div>' +
+      '<div class="k3 late"><div class="k3l">⚠ ' + LL('Verificar', 'To check') + '</div><div class="k3v">' + chk + '</div><div class="k3f"><span class="muted">' + LL('por decidir', 'to decide') + '</span></div></div>' +
+      '<div class="k3 ok"><div class="k3l">✓ ' + LL('Sem problemas / decididos', 'No issues / decided') + '</div><div class="k3v">' + (clean.length + done.length) + '</div><div class="k3f"><span class="muted">' + done.filter(x => x.rev.dec === 'nv').length + ' ' + LL('não válidos', 'not valid') + '</span></div></div>' +
+      '<div class="k3 inf"><div class="k3l">⚖ ' + LL('Alertas da lei', 'Law alerts') + '</div><div class="k3v">' + R.alertas.length + '</div><div class="k3f"><span class="muted">' + LL('arts. 113.º e 115.º', 'arts. 113 & 115') + '</span></div></div></div>' +
+      '<div id="rel_prog" class="muted" style="margin:-4px 0 8px">' + (REL_RUN ? '⏳ ' + LL('A ler…', 'Reading…') : '') + '</div>' +
+      (R.ultErro ? '<div class="mrw" style="border-color:var(--late);margin-bottom:10px">⚠ ' + esc(R.ultErro) + (R.falhados ? ' <button class="btn sec sm" onclick="relRetry()">↻ ' + LL('Tentar de novo', 'Retry') + ' (' + R.falhados + ')</button>' : '') + '</div>' : '') +
+      '<div class="dtabs">' + tabs.map(x => '<span class="' + (REL_TAB === x[0] ? 'on' : '') + '" onclick="REL_TAB=\'' + x[0] + '\';renderRel(true)">' + x[1] + '</span>').join('') + '</div>' +
+      '<div class="mrg">' + body + '</div></div>';
     if (!noRun && R.temChave && R.pendentes) relRun();
   } catch (e) { showErr(e); }
 }
 async function relRetry() { try { await call('relmed', { op: 'retry' }); renderRel(); } catch (e) { toast(String(e.message || e)); } }
-async function relRedo(n) { try { await call('relmed', { op: 'redo', n: n }); relRun(); } catch (e) { toast(String(e.message || e)); } }
+async function relRedo(n) { try { await call('relmed', { op: 'redo', n: n }); toast(LL('Vai ser lido de novo', 'Will be read again')); renderRel(); } catch (e) { toast(String(e.message || e)); } }
 function relInf(n) {
   const x = REL.rows.find(z => z.n === n); if (!x) return;
   VIEW = 'inf'; render();
