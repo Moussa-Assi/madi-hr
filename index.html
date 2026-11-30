@@ -2431,14 +2431,14 @@ async function sigSheets() {
   const P = CACHE.people || (CACHE.people = await call('people'));
   const act = P.filter(p => p.estado !== 'Inativo' && !SIG_MGR(p) && p.dept);
   const depts = [...new Set(act.map(p => SIG_GRP(p.dept)))].sort();
-  modal(LL('Folhas de assinatura', 'Signature sheets'), '', '<p class="muted" style="padding:0 14px">' + LL('Uma folha por departamento, com o papel timbrado da empresa do departamento (Gallery Madi com GM Armazem; Loja com as promotoras), com N.º, ID, nome e espaço para assinar. A gestão (responsáveis, gerente, DAF) e os inativos não entram.', 'One sheet per department, on that department\'s company letterhead (Gallery Madi with GM Armazem; Loja with the promotoras), with No., ID, name and space to sign. Management (responsibles, manager, DAF) and inactive staff are left out.') + '</p><div class="form">' +
+  modal(LL('Folhas de assinatura', 'Signature sheets'), '', '<p class="muted" style="padding:0 14px">' + LL('Uma folha por departamento, com o papel timbrado da empresa do departamento (Gallery Madi com GM Armazem; Loja com as promotoras, sem as promotoras da K Import), com N.º, ID, nome e espaço para assinar. A gestão (responsáveis, gerente, DAF) e os inativos não entram.', 'One sheet per department, on that department\'s company letterhead (Gallery Madi with GM Armazem; Loja with the promotoras, except K Import promoters), with No., ID, name and space to sign. Management (responsibles, manager, DAF) and inactive staff are left out.') + '</p><div class="form">' +
     '<label class="full">' + LL('Título (opcional)', 'Title (optional)') + '<input id="sg_t" placeholder="' + LL('ex.: Recibos de salário — Novembro 2026', 'e.g. Payslips — November 2026') + '"></label>' +
     '<label class="full">' + t('dept') + '<select id="sg_d"><option value="*">' + LL('Todos (uma folha por departamento)', 'All (one sheet per department)') + '</option>' + depts.map(d => '<option>' + esc(d) + ' (' + act.filter(p => SIG_GRP(p.dept) === d).length + ')</option>').join('') + '</select></label>' +
     '<label class="full" style="display:flex;gap:8px;align-items:center;flex-direction:row"><input type="checkbox" id="sg_dt" style="width:auto;margin:0"> ' + LL('Coluna "Data"', '"Date" column') + '</label></div>' +
     '<div class="act"><button class="btn sec" onclick="closeModal()">' + t('cancel') + '</button><button class="btn" onclick="sigPrint()">🖨 ' + LL('Imprimir', 'Print') + '</button></div>');
 }
 /* each department signs on its own company letterhead (not the worker's entity); promotoras sign with Casa Perfumaria (Sede) */
-const SIG_MGR = p => p.isento === 'Gestão' || /^(RSP|GER|DAF)\b/.test(String(p.func || ''));
+const SIG_MGR = p => (p.dept === 'Promotoras' && /k\s*import/i.test(String(p.ent || ''))) || p.isento === 'Gestão' || /^(RSP|GER|DAF)\b/.test(String(p.func || ''));
 /* sheets: Gallery Madi + GM Armazem together; Loja + Promotoras together */
 const SIG_GRP = d => d === 'GM Armazem' || d === 'Gallery Madi' ? 'Gallery Madi + GM Armazem' : d === 'Promotoras' || d === 'Loja' ? 'Loja + Promotoras' : d;
 const SIG_CO = { 'Office': 'CP', 'Loja': 'CP', 'Armazém': 'CP', 'Promotoras': 'CP', 'Gallery Madi': 'GM', 'GM Armazem': 'GM', 'Gallery Madi + GM Armazem': 'GM', 'Loja + Promotoras': 'CP', 'Beira': 'KI', 'Nampula': 'KI' };
