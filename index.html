@@ -708,6 +708,15 @@ async function saveEnd(n) {
   catch (e) { toast(t('error') + ': ' + e); document.getElementById('ebtn').disabled = false; }
 }
 
+/* ID ranges by department: managers 1–99, Office 100, Loja 200, Armazém 300, Gallery Madi 400, GM Armazem 500, Promotoras 600 (K Import promoters 900), Nampula 700, Beira 800, Casa Sr Ali 950 */
+const ID_RANGES = { 'Office': [100, 199], 'Loja': [200, 299], 'Armazém': [300, 399], 'Gallery Madi': [400, 499], 'GM Armazem': [500, 599], 'Promotoras': [600, 699], 'Nampula': [700, 799], 'Beira': [800, 899], 'Casa Sr Ali': [950, 999] };
+function idForDept(dept, ent, P) {
+  let r = ID_RANGES[dept]; if (!r) return '';
+  if (dept === 'Promotoras' && /k\s*import/i.test(String(ent || ''))) r = [900, 949];
+  const inR = P.map(p => Number(p.id)).filter(n => n >= r[0] && n <= r[1]);
+  const nx = inR.length ? Math.max.apply(null, inR) + 1 : r[0];
+  return nx <= r[1] ? nx : '';
+}
 /* ---------- New / edit employee ---------- */
 async function personForm(p) {
   const isNew = !p;
@@ -737,6 +746,11 @@ async function personForm(p) {
     '<div class="full muted">ⓘ ' + t('idHint') + ' · <a href="#" onclick="listsModal();return false">' + t('manageLists') + '</a></div>' +
     '<div class="act"><button class="btn sec" onclick="' + (isNew ? 'closeModal()' : 'openPerson(' + p.id + ')') + '">' + t('cancel') + '</button><button class="btn" id="pbtn" onclick="savePerson(' + isNew + ')">' + t('save') + '</button></div>' +
     '</div>' + dl('dl_ent', meta.ent) + dl('dl_dept', meta.dept) + dl('dl_loc', meta.loc) + dl('dl_func', meta.func) + dl('dl_contrato', meta.contrato);
+  if (isNew) {
+    const P = CACHE.people || (CACHE.people = await call('people'));
+    const fill = () => { const n = idForDept(val('f_dept'), val('f_ent'), P); if (n) document.getElementById('f_id').value = n; };
+    ['f_dept', 'f_ent'].forEach(k => { const e = document.getElementById(k); if (e) e.addEventListener('change', fill); });
+  }
 }
 async function savePerson(isNew) {
   const keys = ['id','nome','ent','dept','loc','func','hor','isento','folga','adm','contrato','sal','outras','inss','nuit','banco','nib','tel','estado','saida','notas','inssBase','ef','regra','fimContrato','sexo'];
