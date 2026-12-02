@@ -3451,8 +3451,8 @@ document.head.insertAdjacentHTML('beforeend', '<style>' +
   '.ptab tr.pco td{background:var(--pri);color:#fff;font-weight:600}.ptab tr.pco .muted{color:#d6e0f5}.ptab tr.psub td{background:#f3f6fb;font-weight:600}.ptab tr.ptot td{background:var(--infb);font-weight:700}' +
   '.pinss{width:96px;padding:3px 6px;text-align:right}.pinss.man{border-color:var(--inf);font-weight:700;color:var(--inf)}' +
   '#rcp{display:none}@media print{body.rcpm>*:not(#rcp){display:none!important}body.rcpm #rcp{display:block!important}body.rcpm{background:#fff;margin:0;padding:0;width:auto!important;min-width:0!important;overflow:visible!important}body.rcpm #rcp{width:100%}}@page{size:A4 portrait;margin:8mm}' +
-  '.rp{display:grid;grid-template-columns:repeat(auto-fill,90mm);grid-auto-rows:80mm;gap:4mm;justify-content:center;width:100%;box-sizing:border-box;break-after:page;page-break-after:always}.rp:last-child{break-after:auto;page-break-after:auto}' +
-  '.rc{box-sizing:border-box;width:90mm;height:80mm;border:.3mm solid #000;padding:2mm;font:6.6pt/1.25 Arial,Helvetica,sans-serif;color:#000;display:flex;flex-direction:column;overflow:hidden;break-inside:avoid;page-break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+  '.rp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:76mm;gap:3mm;width:100%;max-width:184mm;margin:0 auto;box-sizing:border-box;break-after:page;page-break-after:always}.rp:last-child{break-after:auto;page-break-after:auto}' +
+  '.rc{box-sizing:border-box;width:100%;height:76mm;border:.3mm solid #000;padding:2mm;font:6.6pt/1.25 Arial,Helvetica,sans-serif;color:#000;display:flex;flex-direction:column;overflow:hidden;break-inside:avoid;page-break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
   '.rh{display:flex;align-items:center;gap:2mm;border-bottom:.4mm solid #000;padding-bottom:1.2mm;margin-bottom:1.2mm;min-height:12mm}' +
   '.rlg{flex:0 0 auto;height:10mm;max-width:16mm;object-fit:contain}' +
   '.re{flex:1 1 0;min-width:0;font-size:5.4pt;line-height:1.2;overflow:hidden}.re b{display:block;font-size:6.4pt;line-height:1.15}' +
