@@ -3523,7 +3523,8 @@ function payExtra(r) {
 }
 function printReceipts(ids) {
   const d = window._pay; if (!d) return;
-  const list = ids ? d.rows.filter(r => ids.indexOf(r.id) >= 0) : payRows();
+  /* K Import promoters never use payslips: left out of the batch print (a single one can still be printed from their line) */
+  const list = ids ? d.rows.filter(r => ids.indexOf(r.id) >= 0) : payRows().filter(r => !(r.dept === 'Promotoras' && /k\s*import/i.test(String(r.ent || ''))));
   if (!list.length) return toast(t('pNone'));
   const items = [];
   list.forEach(r => { if (PAYDUP) { items.push([r, 'do trabalhador']); items.push([r, 'da empresa']); } else items.push([r, '']); });
