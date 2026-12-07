@@ -629,7 +629,9 @@ async function openPerson(id, focusDate) {
   modal(t('loading'));
   try {
     const d = await call('person', { id: id });
-    const month = CACHE.month || (CACHE.month = await call('month'));
+    /* v70: from the Month tab on the previous period, show that period's days */
+    const prevK = 'month' + JSON.stringify({ prev: 1 });
+    const month = (VIEW === 'month' && window.MPREV && CACHE[prevK]) || CACHE.month || (CACHE.month = await call('month'));
     const p = d.person || { id: id, nome: '' };
     CUR = { p: p, d: d };
     const days = month.rows.filter(r => r[1] === id).sort((a, b) => a[0] < b[0] ? -1 : 1);
@@ -709,13 +711,21 @@ async function saveEnd(n) {
 }
 
 /* ID ranges by department: managers 1–99, Office 100, Loja 200, Armazém 300, Gallery Madi 400, GM Armazem 500, Promotoras 600 (K Import promoters 900), Nampula 700, Beira 800, Casa Sr Ali 950 */
-const ID_RANGES = { 'Office': [100, 199], 'Loja': [200, 299], 'Armazém': [300, 399], 'Gallery Madi': [400, 499], 'GM Armazem': [500, 599], 'Promotoras': [600, 699], 'Nampula': [700, 799], 'Beira': [800, 899], 'Casa Sr Ali': [950, 999] };
+const ID_RANGES = { 'Office': [101, 199], 'Loja': [200, 299], 'Armazém': [300, 399], 'Gallery Madi': [400, 499], 'GM Armazem': [500, 599], 'Promotoras': [600, 699], 'Nampula': [700, 799], 'Beira': [800, 899], 'Casa Sr Ali': [950, 999] };
 function idForDept(dept, ent, P) {
   let r = ID_RANGES[dept]; if (!r) return '';
   if (dept === 'Promotoras' && /k\s*import/i.test(String(ent || ''))) r = [900, 949];
-  const inR = P.map(p => Number(p.id)).filter(n => n >= r[0] && n <= r[1]);
-  const nx = inR.length ? Math.max.apply(null, inR) + 1 : r[0];
-  return nx <= r[1] ? nx : '';
+  /* v70: fill the first missing number of the section before going past the last one (also skips IDs the machine already uses) */
+  const used = new Set(P.map(p => Number(p.id)).concat((typeof NEWP !== 'undefined' ? NEWP : []).map(p => Number(p.id))));
+  for (let n = r[0]; n <= r[1]; n++) if (!used.has(n)) return n;
+  return '';
+}
+function idGaps(dept, ent, P) {
+  let r = ID_RANGES[dept]; if (!r) return [];
+  if (dept === 'Promotoras' && /k\s*import/i.test(String(ent || ''))) r = [900, 949];
+  const used = new Set(P.map(p => Number(p.id)).concat((typeof NEWP !== 'undefined' ? NEWP : []).map(p => Number(p.id))));
+  const inR = [...used].filter(n => n >= r[0] && n <= r[1]); const mx = inR.length ? Math.max.apply(null, inR) : r[0] - 1;
+  const g = []; for (let n = r[0]; n <= mx + 1 && n <= r[1]; n++) if (!used.has(n)) g.push(n); return g;
 }
 /* ---------- New / edit employee ---------- */
 async function personForm(p) {
@@ -729,7 +739,7 @@ async function personForm(p) {
     return '<label>' + label + '<select id="f_' + k + '"><option value=""></option>' + a.map(x => '<option' + (x === cur ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select></label>'; };
   const sel = (k, label, opts) => '<label>' + label + '<select id="f_' + k + '">' + opts.map(o => '<option value="' + esc(o[0]) + '"' + (String(p[k] || '') === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select></label>';
   document.getElementById('mBody').innerHTML = '<div class="form">' +
-    inp('id', t('id') + ' *', 'number', isNew ? '' : 'readonly') + inp('nome', t('name') + ' *') +
+    inp('id', t('id') + ' *', 'number', isNew ? '' : 'readonly') + inp('nome', t('name') + ' *') + (isNew ? '<div id="f_idgap" class="muted full" style="font-size:12.5px">' + LL('Escolha o departamento: o ID preenche-se sozinho.', 'Pick the department: the ID fills itself.') + '</div>' : '') +
     sel('sexo', LL('Sexo', 'Sex') + ' *', [['', '—'], ['M', LL('Masculino', 'Male')], ['F', LL('Feminino', 'Female')]]) +
     lsel('ent', t('entity'), meta.ent) + lsel('dept', t('dept'), meta.dept) +
     lsel('loc', t('location'), meta.loc) + lsel('func', t('role'), meta.func) +
@@ -747,8 +757,16 @@ async function personForm(p) {
     '<div class="act"><button class="btn sec" onclick="' + (isNew ? 'closeModal()' : 'openPerson(' + p.id + ')') + '">' + t('cancel') + '</button><button class="btn" id="pbtn" onclick="savePerson(' + isNew + ')">' + t('save') + '</button></div>' +
     '</div>' + dl('dl_ent', meta.ent) + dl('dl_dept', meta.dept) + dl('dl_loc', meta.loc) + dl('dl_func', meta.func) + dl('dl_contrato', meta.contrato);
   if (isNew) {
-    const P = CACHE.people || (CACHE.people = await call('people'));
-    const fill = () => { const n = idForDept(val('f_dept'), val('f_ent'), P); if (n) document.getElementById('f_id').value = n; };
+    const P0 = CACHE.people || (CACHE.people = await call('people'));
+    /* machine numbers already taken by someone (ID_MERGE: e.g. 207 Moussa on the Loja machine, 211 old Nuria) are never suggested */
+    let resv = []; try { const st = CACHE.settings || (CACHE.settings = await call('settings')); resv = (st.rows || []).filter(r => /^ID_MERGE\|\d+$/.test(r.key)).map(r => ({ id: Number(r.key.split('|')[1]) })); } catch (e) {}
+    const P = P0.concat(resv);
+    const fill = () => {
+      const n = idForDept(val('f_dept'), val('f_ent'), P); if (n) document.getElementById('f_id').value = n;
+      const g = idGaps(val('f_dept'), val('f_ent'), P), el = document.getElementById('f_idgap');
+      if (el) el.innerHTML = n ? '💡 ' + LL('ID sugerido', 'Suggested ID') + ': <b>' + n + '</b>' + (g.length > 1 ? ' · ' + LL('números livres nesta secção', 'free numbers in this section') + ': ' + g.join(', ') : '') +
+        (/^(Office|Loja|Armazém|Gallery Madi|GM Armazem)$/.test(val('f_dept')) ? '<br>⚠ ' + LL('Crie esta pessoa na máquina de impressão digital com o MESMO número.', 'Create this person on the fingerprint machine with the SAME number.') : '') : '';
+    };
     ['f_dept', 'f_ent'].forEach(k => { const e = document.getElementById(k); if (e) e.addEventListener('change', fill); });
   }
 }
