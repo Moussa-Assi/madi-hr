@@ -416,9 +416,9 @@ function paintChrome() {
   document.getElementById('lang-en').className = LANG === 'en' ? 'on' : '';
   const pend = (CACHE.month ? CACHE.month.rows.filter(r => r[6] === 'Verificar').length : 0) + NEWP.length;
   const nreq = window.NREQ || 0;
-  document.getElementById('alert').innerHTML = NEWP.length ? '<div class="alertbar">⚠ ' + NEWP.length + ' ' + t('newHikMsg') + ': ' + NEWP.map(p => esc(p.nome || ('ID ' + p.id)) + ' (' + esc(p.dept) + ')').join(', ') + ' <button onclick="go(\'pending\')">' + t('resolveNow') + '</button></div>' : '';
+  document.getElementById('alert').innerHTML = (window.ROLE !== 'assistant' && window._avOD && window._avOD.length && VIEW !== 'aval' ? '<div class="alertbar">⭐ ' + window._avOD.length + ' ' + LL('avaliação(ões) em atraso', 'overdue evaluation(s)') + ' <button onclick="AVTAB=\'cal\';go(\'aval\')">' + LL('Ver', 'View') + '</button></div>' : '') + (window.ROLE !== 'assistant' && window._fpA && window._fpA.length && VIEW !== 'leave' ? '<div class="alertbar">🏖 ' + window._fpA.length + ' ' + LL('pessoa(s) atrasadas nas férias planeadas', 'people behind on planned leave') + ': ' + window._fpA.slice(0, 6).map(a => esc(a.p.nome)).join(', ') + ' <button onclick="LV=\'plan\';go(\'leave\')">' + LL('Ver', 'View') + '</button></div>' : '') + (NEWP.length ? '<div class="alertbar">⚠ ' + NEWP.length + ' ' + t('newHikMsg') + ': ' + NEWP.map(p => esc(p.nome || ('ID ' + p.id)) + ' (' + esc(p.dept) + ')').join(', ') + ' <button onclick="go(\'pending\')">' + t('resolveNow') + '</button></div>' : '');
   document.getElementById('nav').innerHTML = (window.ROLE === 'assistant' ? ['req'] : ['today','month','grid','approvals','leave','loans','ot','inf','rel','pay','bonus','aval','pending','people','dash','set']).map(v =>
-    '<button class="' + (VIEW === v ? 'on' : '') + '" onclick="go(\'' + v + '\')">' + t(v) + (v === 'pending' && pend ? '<span class="badge">' + pend + '</span>' : '') + (v === 'approvals' && nreq ? '<span class="badge">' + nreq + '</span>' : '') + (v === 'people' && window.NDOC ? '<span class="badge">' + window.NDOC + '</span>' : '') + '</button>').join('');
+    '<button class="' + (VIEW === v ? 'on' : '') + '" onclick="go(\'' + v + '\')">' + t(v) + (v === 'pending' && pend ? '<span class="badge">' + pend + '</span>' : '') + (v === 'approvals' && nreq ? '<span class="badge">' + nreq + '</span>' : '') + (v === 'people' && window.NDOC ? '<span class="badge">' + window.NDOC + '</span>' : '') + (v === 'aval' && window.NAVAL ? '<span class="badge">' + window.NAVAL + '</span>' : '') + (v === 'leave' && window.NFP ? '<span class="badge">' + window.NFP + '</span>' : '') + '</button>').join('');
 }
 let EDITP = true;
 function go(v) { VIEW = v; F.q = ''; DAYK = ''; paintChrome(); render(); }
@@ -458,6 +458,7 @@ const coLogo = (ent, h) => { const c = coCode(ent); return c ? '<img class="colg
 async function render() {
   try {
     if (!REL_BG && window.KEY) setTimeout(relBackground, 5000);
+    if (!window._hrBg && (window.KEY || window.V2) && window.ROLE !== 'assistant') { window._hrBg = 1; setTimeout(hrAlertsBg, 7000); }
     if (VIEW === 'today') return (DAY2 && DAY2 > DAY) ? renderRange(await need('range', { from: DAY, to: DAY2 })) : renderDay(await need('day', { date: DAY }));
     if (VIEW === 'grid') { if (!G.from) { const m = await need('month'); G.from = m.from; G.to = m.to < todayStr() ? m.to : todayStr(); } return renderGrid(await need('range', { from: G.from, to: G.to })); }
     if (VIEW === 'month') return renderMonth(await need('month', window.MPREV ? { prev: 1 } : undefined));
@@ -947,11 +948,12 @@ const plabel = id => { const p = (PEOPLE_DL || []).filter(x => x.id === Number(i
 
 /* ---------- Leave ---------- */
 async function renderLeave() {
-  const tabs = [['req', t('lvReq')], ['all', t('lvAll')], ['bal', t('lvBal')], ['falt', '📋 ' + LL('Faltas do mês', 'Monthly absences')], ['balm', '🗓 ' + LL('Férias por mês', 'Leave by month')], ['hol', t('lvHol')]];
+  const tabs = [['req', t('lvReq')], ['all', t('lvAll')], ['bal', t('lvBal')], ['falt', '📋 ' + LL('Faltas do mês', 'Monthly absences')], ['balm', '🗓 ' + LL('Férias por mês', 'Leave by month')]].concat(isA() ? [] : [['plan', '🗺 ' + LL('Plano de férias', 'Leave plan') + (window.NFP ? ' <span class="badge">' + window.NFP + '</span>' : '')]]).concat([['hol', t('lvHol')]]);
   const head = '<div class="bar">' + '<div class="chips">' + tabs.map(x => '<span class="chip ' + (LV === x[0] ? 'on' : '') + '" onclick="LV=\'' + x[0] + '\';render()">' + x[1] + '</span>').join('') + '</div><span class="sp"></span>' +
     '<button class="btn sec sm" onclick="assistLink()">🔗 ' + t('assistLink') + '</button> <button class="btn" onclick="leaveForm(null)">' + t('newLv') + '</button></div>';
   try {
     if (LV === 'falt') return renderFaltas(head, false);
+    if (LV === 'plan' && !isA()) { window._lvHead = head; return renderLeavePlan(head); }
     if (LV === 'bal') return renderBalances(head, await need('balances', { year: LVY }), !isA());
     if (LV === 'balm') return renderLeaveByMonth(head, await need('leaves'), await need('holidays', { year: LVY }));
     if (LV === 'hol') return renderHolidays(head, await need('holidays', { year: LVY }), !isA());
@@ -2658,18 +2660,18 @@ const BN_DEF = { unit: 650000, per: 6500, groups: [
     apoio: { modo: 'igual', pessoas: [{ id: 600 }, { id: 601 }, { id: 602 }, { id: 603 }, { id: 604 }] } },
   { nome: 'Equipa 2', membros: [{ id: 102, nome: 'Cristina Cumbane', cx: 'Cristina' }, { id: 114, nome: 'Rosa Massango', cx: 'Rosa' }], pct: 90,
     apoio: { modo: 'pct', pessoas: [{ id: 310, nome: 'Gentil Francisco', pct: 70 }, { id: 320, nome: 'Punhane Dlhovo', pct: 30 }] } },
-  { nome: 'Luisa + Carmina', membros: [{ id: 113, nome: 'Luisa Conjo', cx: 'Luisa', parte: 3 }, { id: 103, nome: 'Carmina Macamo', parte: 10 }], pct: 100 }],
+  { nome: 'Luisa + Carmina', membros: [{ id: 113, nome: 'Luisa Conjo', cx: 'Luisa', parte: 3 }, { id: 103, nome: 'Carmina Macamo', cx: 'Carmina', parte: 10 }], pct: 100 }],
   fixos: [{ id: 123, valor: 5000 }, { id: 107, valor: 5000 }, { id: 125, valor: 3000 }, { id: 103, valor: 5000 }, { id: 209, valor: 5000 }] };
 let BNM = '';
 /* a member's monthly total: what was typed for this month, otherwise what the Office caixa diária shows for that vendor (RECEBIMENTO) */
-function bnFeed(m) { const F = window._bn && window._bn.feed && window._bn.feed.months && window._bn.feed.months[BNM]; return F && m.cx && F[m.cx] != null ? Number(F[m.cx]) : null; }
-function bnVal(m, mon) { const v = (mon.totais || {})[bnKey(m)]; if (v !== undefined && v !== null && v !== '') return Number(v) || 0; const f = bnFeed(m); return f == null ? 0 : f; }
+function bnFeed(m, mk) { const F = window._bn && window._bn.feed && window._bn.feed.months && window._bn.feed.months[mk || BNM]; return F && m.cx && F[m.cx] != null ? Number(F[m.cx]) : null; }
+function bnVal(m, mon, mk) { const v = (mon.totais || {})[bnKey(m)]; if (v !== undefined && v !== null && v !== '') return Number(v) || 0; const f = bnFeed(m, mk); return f == null ? 0 : f; }
 function bnKey(m) { return m.id ? String(m.id) : 'n:' + m.nome; }
 function bnName(m, P) { const p = m.id && P.find(z => Number(z.id) === Number(m.id)); return p ? p.nome : (m.nome || ('ID ' + m.id)); }
-function bnCalc(cfg, mon, P) {
+function bnCalc(cfg, mon, P, mk) {
   const per = {}, add = (m, v, why) => { const k = bnKey(m); const o = per[k] = per[k] || { k: k, id: m.id || '', nome: bnName(m, P), bonus: 0, extra: 0, why: [] }; o.bonus += v; if (why) o.why.push(why); };
   const G = cfg.groups.map(g => {
-    const total = g.membros.reduce((a, m) => a + bnVal(m, mon), 0);
+    const total = g.membros.reduce((a, m) => a + bnVal(m, mon, mk), 0);
     const mult = Math.floor(total / cfg.unit), pool = mult * cfg.per, part = pool * (g.pct || 100) / 100, each = g.membros.length ? part / g.membros.length : 0;
     const wsum = g.membros.reduce((a, m) => a + (Number(m.parte) || 0), 0);
     g.membros.forEach(m => add(m, wsum ? part * (Number(m.parte) || 0) / wsum : each, g.nome));
@@ -2695,7 +2697,7 @@ async function renderBonus() {
     document.getElementById('main').innerHTML =
       '<div class="bar"><b>💰 ' + LL('Bónus', 'Bonus') + '</b><select onchange="BNM=this.value;renderBonus()">' + months.map(k => '<option' + (k === BNM ? ' selected' : '') + '>' + k + '</option>').join('') + '</select>' +
       (mon.pago ? '<span class="st s-ok">' + LL('Pago em ', 'Paid on ') + fmtDY(mon.pagoEm) + '</span>' : '<span class="st s-chk">' + LL('Por pagar', 'Not paid') + '</span>') +
-      '<span class="muted">🔒 ' + LL('Só o gerente vê este separador — fora do salário.', 'Only the manager sees this tab — outside payroll.') + '</span><span class="sp"></span>' + (B.feed ? '<span class="st s-ok">🔗 ' + LL('Caixa diária ligada · ', 'Caixa diária linked · ') + esc(B.feed.at || '') + '</span>' : '') + '<button class="btn sec sm" onclick="bnLink()">🔗 ' + LL('Ligar à caixa diária', 'Link to caixa diária') + '</button><button class="btn sec sm" onclick="bnCfgForm()">⚙ ' + LL('Regras', 'Rules') + '</button></div>' +
+      '<span class="muted">🔒 ' + LL('Só o gerente vê este separador — fora do salário.', 'Only the manager sees this tab — outside payroll.') + '</span><span class="sp"></span>' + (B.feed ? '<span class="st s-ok">🔗 ' + LL('Caixa diária ligada · ', 'Caixa diária linked · ') + esc(B.feed.at || '') + '</span>' : '') + '<button class="btn sec sm" onclick="bnPull()">🔄 ' + LL('Atualizar da caixa', 'Refresh from caixa') + '</button><button class="btn sec sm" onclick="bnHist()">📈 ' + LL('Histórico', 'History') + '</button>' + (B.hasUrl ? '' : '<button class="btn sec sm" onclick="bnLink()">🔗 ' + LL('Ligar à caixa diária', 'Link to caixa diária') + '</button>') + '<button class="btn sec sm" onclick="bnCfgForm()">⚙ ' + LL('Regras', 'Rules') + '</button></div>' +
       '<div class="card"><p class="muted" style="margin:0">' + LL('Introduza o <b>total cobrado/vendido no mês</b> por cada colaboradora. Por cada <b>' + money(cfg.unit) + '</b> completos o grupo ganha <b>' + money(cfg.per) + '</b> (arredondado por baixo); a parte dos membros divide-se por igual e o resto vai para o apoio.', 'Enter each person\'s <b>total collected/sold in the month</b>. For every complete <b>' + money(cfg.unit) + '</b> the group earns <b>' + money(cfg.per) + '</b> (rounded down); the members\' share is split equally and the rest goes to the helpers.') + '</p></div>' +
       '<div class="g21">' + C.G.map((x, gi) => '<div class="card"><h3>' + esc(x.g.nome) + ' <span class="sp"></span><small class="muted">' + (x.g.pct || 100) + '% ' + LL('membros', 'members') + (x.g.apoio ? ' · ' + (100 - (x.g.pct || 100)) + '% ' + LL('apoio', 'helpers') : '') + '</small></h3><table>' +
         x.g.membros.map(m => '<tr><td>' + esc(bnName(m, P)) + '</td><td class="n">' + inp(m) + '</td></tr>').join('') +
@@ -2758,74 +2760,299 @@ async function bnCfgSave(n) {
   await call('infracoes', { op: 'bnSave', cfg: { unit: Number(val('bc_u')) || 650000, per: Number(val('bc_p')) || 6500, groups: groups, fixos: parse(val('bc_fx')).map(x => ({ id: x.id, valor: x.pct || 0 })).filter(x => x.id && x.valor) } }); closeModal(); toast(t('saved')); renderBonus();
 }
 
-/* ====================== v74 Quarterly evaluation ====================== */
-const AV_COMMON = [['ass', 'Assiduidade (presença)', 'Attendance'], ['pon', 'Pontualidade', 'Punctuality'], ['hig', 'Higiene e apresentação pessoal', 'Hygiene and personal appearance'], ['com', 'Comportamento e respeito', 'Behaviour and respect'], ['reg', 'Cumprimento das regras e ordens', 'Following rules and orders'], ['ini', 'Iniciativa e responsabilidade', 'Initiative and responsibility'], ['equ', 'Trabalho em equipa', 'Teamwork']];
+/* v75 — bonus history: one row per person, one column per month (bonus + external) */
+let BNY = String(new Date().getFullYear());
+async function bnPull() { toast(LL('A ler a caixa diária…', 'Reading the caixa diária…')); try { await call('infracoes', { op: 'bnPull' }); renderBonus(); } catch (e) { toast(t('error') + ': ' + e); } }
+function bnHistData(year) {
+  const B = window._bn || {}, cfg = B.cfg || BN_DEF, P = CACHE.people || [], rows = {}, ms = [];
+  for (let i = 1; i <= 12; i++) ms.push(year + '-' + String(i).padStart(2, '0'));
+  const feedM = (B.feed && B.feed.months) || {}, saved = B.months || {};
+  ms.forEach((mk, i) => { if (!feedM[mk] && !saved[mk]) return; const C = bnCalc(cfg, saved[mk] || { totais: {}, extras: [] }, P, mk);
+    C.per.forEach(o => { const r = rows[o.k] = rows[o.k] || { id: o.id, nome: o.nome, m: Array(12).fill(0), paid: Array(12).fill(false) }; r.m[i] += o.total; r.paid[i] = !!(saved[mk] && saved[mk].pago); }); });
+  return { ms: ms, rows: Object.values(rows).sort((a, b) => b.m.reduce((x, y) => x + y, 0) - a.m.reduce((x, y) => x + y, 0)) };
+}
+function bnHist() {
+  const y0 = new Date().getFullYear(), H = bnHistData(BNY), tot = Array(12).fill(0); H.rows.forEach(r => r.m.forEach((v, i) => tot[i] += v));
+  document.getElementById('main').innerHTML = '<div class="bar"><b>📈 ' + LL('Histórico de bónus', 'Bonus history') + '</b><select onchange="BNY=this.value;bnHist()">' + [y0 - 1, y0, y0 + 1].map(y => '<option' + (String(y) === BNY ? ' selected' : '') + '>' + y + '</option>').join('') + '</select><span class="muted">' + LL('Bónus + pagamentos externos por mês. ✓ = mês marcado como pago.', 'Bonus + external payments per month. ✓ = month marked as paid.') + '</span><span class="sp"></span><button class="btn sec sm" onclick="renderBonus()">← ' + LL('Voltar ao mês', 'Back to month') + '</button></div>' +
+    '<div class="card tw"><table><tr><th>' + t('name') + '</th>' + MES_AB.map(m => '<th class="n">' + m + '</th>').join('') + '<th class="n">Total</th></tr>' +
+    H.rows.map(r => '<tr' + (r.id ? ' class="click" onclick="openPerson(' + r.id + ')"' : '') + '><td><b>' + esc(r.nome) + '</b>' + (r.id ? ' <small class="muted">' + r.id + '</small>' : '') + '</td>' + r.m.map((v, i) => '<td class="n">' + (v ? money(v) + (r.paid[i] ? ' <small style="color:var(--ok)">✓</small>' : '') : '<span class="muted">·</span>') + '</td>').join('') + '<td class="n"><b>' + money(r.m.reduce((a, b) => a + b, 0)) + '</b></td></tr>').join('') +
+    '<tr style="border-top:2px solid var(--line)"><td><b>Total</b></td>' + tot.map(v => '<td class="n"><b>' + (v ? money(v) : '·') + '</b></td>').join('') + '<td class="n"><b>' + money(tot.reduce((a, b) => a + b, 0)) + '</b></td></tr></table></div>' +
+    (H.rows.length ? '' : '<div class="card"><div class="muted">' + LL('Sem dados neste ano.', 'No data this year.') + '</div></div>');
+}
+
+/* ====================== v75 Quarterly evaluation — the company's own model (Avaliação Trabalhadores sheets) ======================
+   Every item 0 / 1 / 2 (or N/A). Respeito, Pontualidade, Disciplina are eliminatory: a 0 in any of them = Eliminado.
+   Nota (0–20) = 20 × pontos ÷ máximo. % do bónus: ≥18 → 100%, ≥15 → 80%, ≥12 → 60%, ≥10 → 40%, below → 0%. Bónus final = valor base × % ÷ 2. */
+const AV_ELIM = [['res', 'Respeito', 'Respect'], ['pon', 'Pontualidade', 'Punctuality'], ['dis', 'Disciplina', 'Discipline']];
+const AV_EQUIPA = ['Trabalho em equipa', 'Teamwork', [['ass', 'Assiduidade (presença ao trabalho)', 'Attendance'], ['col', 'Colaborar com outros setores', 'Works with other departments'], ['hig', 'Seguir normas de higiene e segurança', 'Follows hygiene and safety rules'], ['apr', 'Boa apresentação (roupas adequadas, cabelo e unhas organizados)', 'Good appearance (proper clothes, tidy hair and nails)'], ['sup', 'Respeitar o seu superior hierárquico', 'Respects their superior']]];
 const AV_FUNC = {
-  vendas: ['Vendas e atendimento', 'Sales and service', [['cli', 'Atendimento ao cliente', 'Customer service'], ['pro', 'Conhecimento dos produtos', 'Product knowledge'], ['obj', 'Cumprimento dos objetivos de vendas / cobranças', 'Sales / collection targets'], ['ord', 'Arrumação e exposição', 'Display and tidiness']]],
-  armazem: ['Armazém', 'Warehouse', [['mer', 'Cuidado com a mercadoria', 'Care of goods'], ['rap', 'Rapidez e organização', 'Speed and organisation'], ['exa', 'Exatidão (contagens, cargas, entregas)', 'Accuracy (counts, loads, deliveries)'], ['seg', 'Segurança no trabalho', 'Work safety']]],
-  motorista: ['Motoristas', 'Drivers', [['con', 'Condução segura', 'Safe driving'], ['via', 'Cuidado com a viatura', 'Care of the vehicle'], ['ent', 'Pontualidade nas entregas', 'On-time deliveries'], ['rgv', 'Regras da viatura (GPS, não levar para casa)', 'Vehicle rules (GPS, not taking it home)']]],
-  escritorio: ['Escritório', 'Office', [['qua', 'Qualidade e exatidão do trabalho', 'Quality and accuracy of work'], ['pra', 'Organização e cumprimento de prazos', 'Organisation and deadlines'], ['cmn', 'Comunicação', 'Communication'], ['aut', 'Autonomia', 'Autonomy']]],
-  apoio: ['Limpeza / segurança / doméstica', 'Cleaning / security / domestic', [['ql', 'Qualidade do trabalho (limpeza / vigilância)', 'Quality of work (cleaning / guarding)'], ['bem', 'Cuidado com os bens', 'Care of property'], ['dis', 'Disponibilidade', 'Availability']]]
+  rh: ['Recursos Humanos', 'Human resources', [
+    ['Gestão de Pessoas', 'People management', [['rh1', 'Divulgar vagas (sites de emprego, redes sociais)'], ['rh2', 'Triar currículos, realizar entrevistas e testes'], ['rh3', 'Formalizar admissões e demissões (contratos, documentos, registos digitais)'], ['rh4', 'Calcular e processar folha de pagamento (salários, horas extras, descontos)'], ['rh5', 'Processar pedidos e inquietações dos trabalhadores (créditos, férias e licenças)'], ['rh6', 'Monitorar pontualidade e assiduidade'], ['rh7', 'Registar ausências e aplicar medidas disciplinares se necessário'], ['rh8', 'Estimular a responsabilidade com horários e comprometimento'], ['rh9', 'Assegurar que processos e documentação dos trabalhadores estão conforme a lei laboral']]],
+    ['Gestão dos Trabalhadores Estrangeiros', 'Foreign workers', [['re1', 'Processo de contratação dos estrangeiros'], ['re2', 'Controlo de validade de contratos e DIREs e respetivas renovações'], ['re3', 'Gestão de créditos']]],
+    ['Clima Organizacional e Bem-Estar', 'Workplace climate', [['rc1', 'Mediar conflitos e propor melhorias no ambiente de trabalho'], ['rc2', 'Promover ações de bem-estar e valorização da equipa']]],
+    ['Gestão Legal Trabalhista', 'Labour law', [['rl1', 'Acompanhar atualizações da legislação trabalhista'], ['rl2', 'Garantir conformidade com leis e normas internas'], ['rl3', 'Apoiar na resolução de questões judiciais e trabalhistas']]],
+    ['Gestão Administrativa', 'Administration', [['ra1', 'Controlar contas a pagar e a receber de clientes e fornecedores de serviços'], ['ra2', 'Emitir faturas, recibos e notas fiscais'], ['ra3', 'Processar, atualizar e acompanhar os pagamentos de IVA e INSS'], ['ra4', 'Monitoria de processos de importação e gerir contas dos despachantes'], ['ra5', 'Gestão de seguros de automóveis e acidentes de trabalho'], ['ra6', 'Suporte na preparação de documentos para auditorias e obrigações fiscais'], ['ra7', 'Tratar e gerir documentos e licenças obrigatórias das viaturas'], ['ra8', 'Coordenação do arquivo físico e digital e gestão de informações da empresa']]],
+    ['Processos Bancários', 'Banking', [['rb1', 'Acompanhar os processos de transferências internacionais com os bancos'], ['rb2', 'Depósitos de cheques e pagamentos no banco'], ['rb3', 'Solicitar comprovativos de pagamentos e transferências'], ['rb4', 'Auxiliar na resolução de divergências nas reconciliações bancárias'], ['rb5', 'Solicitar cartões, cheques e outros instrumentos bancários'], ['rb6', 'Acompanhar a regularização de operações pendentes'], ['rb7', 'Arquivar comprovativos de depósitos e transferências'], ['rb8', 'Manter contacto permanente com os agentes bancários']]],
+    ['Controle e Cobrança de Clientes', 'Customer collections', [['rk1', 'Manter ficheiros Excel atualizados com as contas dos clientes'], ['rk2', 'Acompanhar prazos de pagamento e saldos em aberto'], ['rk3', 'Apoiar as vendedoras nas cobranças de clientes atrasados'], ['rk4', 'Organizar relatórios periódicos de inadimplência e negociações de pagamento']]],
+    ['Planeamento e Relatórios', 'Planning and reports', [['rp1', 'Definir e acompanhar metas de desempenho'], ['rp2', 'Elaborar relatórios financeiros, operacionais e de RH para a direção'], ['rp3', 'Sugerir melhorias baseadas em dados e indicadores']]]]],
+  ft: ['Faturação', 'Invoicing', [
+    ['Movimentação de clientes', 'Customer handling', [['f1', 'Emissão de documentos oficiais (notas de crédito, recibos, guias de remessa)'], ['f2', 'Verificar dados cadastrais do cliente (nome, endereço, inscrição)'], ['f3', 'Gestão e atualização de encomendas'], ['f4', 'Atendimento e venda ao cliente (norte e sul)'], ['f5', 'Elaboração de extratos de clientes e processo de pagamento']]],
+    ['Controle de Vendas e Stock', 'Sales and stock control', [['f6', 'Conferir pedidos (vendas online, atacado) antes de faturar'], ['f7', 'Atualizar sistema para baixa automática de stock'], ['f8', 'Identificar divergências (produtos sem código, stock insuficiente e prestes a expirar)']]],
+    ['Integração com Outros Departamentos', 'Other departments', [['f9', 'Comunicar erros ao comercial (dados incorretos do cliente)'], ['f10', 'Apoiar o logístico com documentos para expedição'], ['f11', 'Elaboração de transferências entre armazéns'], ['f12', 'Assistência aos merchandisers (promotoras)']]],
+    ['Conciliação e Retificações', 'Reconciliation', [['f13', 'Emitir notas de devolução (trocas ou cancelamentos)'], ['f14', 'Controle de vendas, stock e clientes']]]]],
+  mkt: ['Design e Marketing', 'Design and marketing', [
+    ['Principais Tarefas', 'Main tasks', [['m1', 'Criação de materiais visuais (logos, banners, cartazes, embalagens)'], ['m2', 'Diagramação de revistas, catálogos e materiais impressos/digitais'], ['m3', 'Aplicação da identidade visual da marca'], ['m4', 'Criação de animações, vídeos promocionais e motion graphics'], ['m5', 'Edição de conteúdo para redes sociais e campanhas'], ['m6', 'Definição do conceito visual de campanhas'], ['m7', 'Produção de textos, vídeos, infográficos e materiais educativos'], ['m8', 'Ações promocionais em pontos de venda (PDV)'], ['m9', 'Parcerias com retalho e merchandising']]],
+    ['Interseção Design + Marketing', 'Design + marketing', [['m10', 'Campanhas publicitárias (criação de anúncios, peças digitais)'], ['m11', 'Identidade visual (logo, cores, tom de voz)'], ['m12', 'Landing pages e materiais de conversão']]]]],
+  ac: ['Assistente Comercial / Análise', 'Sales assistant / analysis', [
+    ['Atendimento e Relacionamento com Clientes', 'Customer service', [['a1', 'Atendimento a clientes (presencial, telefone, e-mail, WhatsApp)'], ['a2', 'Tirar dúvidas sobre produtos, prazos, condições de pagamento e frete'], ['a3', 'Acompanhar pedidos e resolver problemas (atrasos, trocas, devoluções)'], ['a4', 'Manter o CRM atualizado com informações de clientes e interações']]],
+    ['Suporte à Equipa de Vendas', 'Sales support', [['a5', 'Auxiliar os vendedores em propostas, orçamentos e contratos'], ['a6', 'Emitir pedidos de venda e controlar documentação'], ['a7', 'Acompanhar metas e relatórios de vendas'], ['a8', 'Fazer follow-up com clientes em potencial (pós-contacto, pós-venda)']]],
+    ['Gestão de Processos Administrativos', 'Admin processes', [['a9', 'Cadastrar e atualizar clientes no sistema'], ['a10', 'Controlar stock em conjunto com a logística'], ['a11', 'Verificar prazos de entrega e condições comerciais'], ['a12', 'Organizar arquivos e documentos comerciais']]],
+    ['Apoio em Marketing e Pós-Venda', 'Marketing and after-sales', [['a13', 'Divulgar promoções e novidades para clientes'], ['a14', 'Enviar materiais de vendas (catálogos, tabelas de preços)'], ['a15', 'Coletar feedbacks e relatar insatisfações ao comercial']]],
+    ['Análise e Relatórios', 'Analysis and reports', [['a16', 'Gerar relatórios de vendas, desempenho e clientes'], ['a17', 'Ajudar na identificação de oportunidades de melhoria']]]]],
+  vendas: ['Vendas e atendimento', 'Sales and service', [['Principais Tarefas', 'Main tasks', [['v1', 'Atendimento ao cliente', 'Customer service'], ['v2', 'Conhecimento dos produtos', 'Product knowledge'], ['v3', 'Cumprimento dos objetivos de vendas / cobranças', 'Sales / collection targets'], ['v4', 'Arrumação e exposição dos produtos', 'Display and tidiness'], ['v5', 'Controlo de caixa / documentos sem erros', 'Till / documents without errors']]]]],
+  armazem: ['Armazém', 'Warehouse', [['Principais Tarefas', 'Main tasks', [['w1', 'Cuidado com a mercadoria', 'Care of goods'], ['w2', 'Rapidez e organização', 'Speed and organisation'], ['w3', 'Exatidão (contagens, cargas, entregas)', 'Accuracy (counts, loads, deliveries)'], ['w4', 'Segurança no trabalho', 'Work safety']]]]],
+  motorista: ['Motoristas', 'Drivers', [['Principais Tarefas', 'Main tasks', [['d1', 'Condução segura', 'Safe driving'], ['d2', 'Cuidado com a viatura', 'Care of the vehicle'], ['d3', 'Pontualidade nas entregas', 'On-time deliveries'], ['d4', 'Regras da viatura (GPS, não levar para casa)', 'Vehicle rules (GPS, not taking it home)'], ['d5', 'Documentos da carga e entregas conferidos', 'Load and delivery papers checked']]]]],
+  escritorio: ['Escritório', 'Office', [['Principais Tarefas', 'Main tasks', [['o1', 'Qualidade e exatidão do trabalho', 'Quality and accuracy of work'], ['o2', 'Organização e cumprimento de prazos', 'Organisation and deadlines'], ['o3', 'Comunicação', 'Communication'], ['o4', 'Autonomia', 'Autonomy']]]]],
+  apoio: ['Limpeza / segurança / doméstica', 'Cleaning / security / domestic', [['Principais Tarefas', 'Main tasks', [['s1', 'Qualidade do trabalho (limpeza / vigilância)', 'Quality of work (cleaning / guarding)'], ['s2', 'Cuidado com os bens', 'Care of property'], ['s3', 'Disponibilidade', 'Availability']]]]]
 };
 const AV_WHO = ['Moussa Assi', 'Ali Madi', 'Yorna Pinga', LL('Responsável da secção', 'Section responsible')];
 const AV_ACT = [['', '—'], ['Reconhecimento / bónus', 'Recognition / bonus'], ['Formação', 'Training'], ['Plano de melhoria', 'Improvement plan'], ['Advertência', 'Warning'], ['Não renovar o contrato', 'Do not renew the contract']];
-let AVQ = '';
-function avGroup(p) { const f = String(p.func || '').toUpperCase(); if (/^(VEN|PRM|V-LOJA|CXA)/.test(f) || p.dept === 'Promotoras' || p.dept === 'Loja') return 'vendas'; if (/^MOT/.test(f)) return 'motorista'; if (/^(AJA|FIE|CR-C)/.test(f) || /Armaz/.test(p.dept)) return 'armazem'; if (/^(LIM|SEG|DOM)/.test(f) || p.dept === 'Casa Sr Ali') return 'apoio'; return 'escritorio'; }
+let AVQ = '', AVTAB = 'list';
+function avEligible(p) { return p.estado !== 'Inativo' && p.isento !== 'Gestão' && !(Number(p.id) >= 900 && Number(p.id) < 950) && !(p.dept === 'Promotoras' && /k\s*import/i.test(String(p.ent || ''))); }
+function avGroup(p) {
+  const f = String(p.func || '').toUpperCase();
+  if (/^RH\b/.test(f)) return 'rh'; if (/^FT\b/.test(f)) return 'ft'; if (/^MKT\b/.test(f)) return 'mkt'; if (/^ADR\b/.test(f)) return 'ac';
+  if (/^(VEN|PRM|V-LOJA|CXA)/.test(f) || p.dept === 'Promotoras' || p.dept === 'Loja') return 'vendas'; if (/^MOT/.test(f)) return 'motorista';
+  if (/^(AJA|FIE|CR-C)/.test(f) || /Armaz/.test(p.dept)) return 'armazem'; if (/^(LIM|SEG|DOM)/.test(f) || p.dept === 'Casa Sr Ali') return 'apoio'; return 'escritorio';
+}
+function avItems(g) { const out = AV_ELIM.map(q => q.concat(['elim'])); (AV_FUNC[g] || AV_FUNC.escritorio)[2].forEach(sec => sec[2].forEach(q => out.push(q))); AV_EQUIPA[2].forEach(q => out.push(q)); return out; }
 function avQ(q) { const y = Number(q.slice(0, 4)), n = Number(q.slice(6)); const f = y + '-' + String((n - 1) * 3 + 1).padStart(2, '0') + '-01'; const e = new Date(y, n * 3, 0); return { from: f, to: e.getFullYear() + '-' + String(e.getMonth() + 1).padStart(2, '0') + '-' + String(e.getDate()).padStart(2, '0') }; }
-function avClass(v) { return v >= 4.5 ? [LL('Excelente', 'Excellent'), 'ok'] : v >= 3.5 ? [LL('Bom', 'Good'), 'ok'] : v >= 2.5 ? [LL('Suficiente', 'Fair'), 'chk'] : [LL('Insuficiente', 'Poor'), 'bad']; }
-function avScore(r) { const v = Object.values(r.notas || {}).map(Number).filter(x => x > 0); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0; }
+function avPrevQ(q) { let y = Number(q.slice(0, 4)), n = Number(q.slice(6)) - 1; if (n < 1) { n = 4; y--; } return y + '-T' + n; }
+/* one evaluation → points, max, eliminated, nota 0–20, % of bonus, bonus */
+function avRes(r) {
+  const N = r.notas || {}; let pts = 0, max = 0, elim = false;
+  Object.keys(N).forEach(k => { const v = N[k]; if (v === '' || v == null || v === 'na') return; pts += Number(v); max += 2; });
+  AV_ELIM.forEach(q => { if (N[q[0]] !== undefined && N[q[0]] !== '' && N[q[0]] !== 'na' && Number(N[q[0]]) === 0) elim = true; });
+  const nota = elim || !max ? 0 : 20 * pts / max, pct = elim ? 0 : nota >= 18 ? 100 : nota >= 15 ? 80 : nota >= 12 ? 60 : nota >= 10 ? 40 : 0;
+  return { pts: pts, max: max, elim: elim, nota: nota, pct: pct, bonus: (Number(r.base) || 0) * pct / 100 / 2 };
+}
+function avScore(r) { return avRes(r).nota; }
+function avClass(v, elim) { return elim ? [LL('Eliminado', 'Eliminated'), 'bad'] : v >= 18 ? [LL('Excelente', 'Excellent'), 'ok'] : v >= 15 ? [LL('Muito bom', 'Very good'), 'ok'] : v >= 12 ? [LL('Bom', 'Good'), 'ok'] : v >= 10 ? [LL('Suficiente', 'Fair'), 'chk'] : [LL('Insuficiente', 'Poor'), 'bad']; }
+function avSum(R) { if (!R.length) return null; const xs = R.map(avRes), elim = xs.some(x => x.elim), nota = xs.reduce((a, x) => a + x.nota, 0) / xs.length; return { nota: nota, elim: elim, pct: elim ? 0 : nota >= 18 ? 100 : nota >= 15 ? 80 : nota >= 12 ? 60 : nota >= 10 ? 40 : 0, bonus: xs.reduce((a, x) => a + x.bonus, 0) / xs.length }; }
+
+/* ---------- evaluation calendar: from 1 Jan 2027, each quarter's evaluations in the weeks after it ends, one section per week ---------- */
+const AV_ORDER = ['Office', 'Loja', 'Armazém', 'Gallery Madi', 'GM Armazem', 'Promotoras', 'Nampula', 'Beira', 'Casa Sr Ali'];
+function avCalCfg() { return Object.assign({ inicio: '2027-01-01', dias: 7, ordem: AV_ORDER }, window._avcal || {}); }
+/* cycles: the cycle that starts in month M evaluates the quarter that ended just before */
+function avCycles(from, n) {
+  const c = avCalCfg(), out = []; let d = new Date(c.inicio + 'T12:00:00');
+  for (let i = 0; i < n; i++) {
+    const st = d.toISOString().slice(0, 10), y = d.getFullYear(), q = Math.floor(d.getMonth() / 3) + 1, evalQ = avPrevQ(y + '-T' + q);
+    const secs = c.ordem.map((s, j) => ({ dept: s, de: ymdAdd(st, j * c.dias), ate: ymdAdd(st, j * c.dias + c.dias - 1) }));
+    out.push({ inicio: st, q: evalQ, secs: secs }); d.setMonth(d.getMonth() + 3);
+  }
+  return out.filter(x => !from || secsEnd(x) >= from);
+}
+function secsEnd(x) { return x.secs[x.secs.length - 1].ate; }
+/* who still has to be evaluated and is already late */
+function avOverdue(P, L) {
+  const today = todayStr(), out = [];
+  avCycles('', 12).forEach(cy => { if (cy.secs[0].de > today) return; const qe = avQ(cy.q).to;
+    cy.secs.forEach(s => { if (s.ate >= today) return; P.filter(p => avEligible(p) && p.dept === s.dept && (!p.adm || p.adm <= qe)).forEach(p => { if (!L.some(r => Number(r.emp_id) === Number(p.id) && r.trimestre === cy.q)) out.push({ p: p, q: cy.q, ate: s.ate }); }); }); });
+  return out;
+}
+async function avLoadCal() { try { window._avcal = await call('infracoes', { op: 'acGet' }); } catch (e) { window._avcal = {}; } }
+
 async function renderAval() {
   loading();
   try {
     if (!AVQ) { const d = new Date(); AVQ = d.getFullYear() + '-T' + (Math.floor(d.getMonth() / 3) + 1); }
-    const P = (CACHE.people || (CACHE.people = await call('people'))).filter(p => p.estado !== 'Inativo' && p.isento !== 'Gestão' && !(p.dept === 'Promotoras' && /k\s*import/i.test(String(p.ent || ''))));
-    const L = (await call('infracoes', { op: 'avList' })).rows || []; window._av = L;
-    const qs = []; { const d = new Date(); for (let i = 0; i < 6; i++) { const y = d.getFullYear(), q = Math.floor(d.getMonth() / 3) + 1; qs.push(y + '-T' + q); d.setMonth(d.getMonth() - 3); } }
+    const P0 = CACHE.people || (CACHE.people = await call('people')), P = P0.filter(avEligible);
+    const L = (await call('infracoes', { op: 'avList' })).rows || []; window._av = L; await avLoadCal();
+    const od = avOverdue(P0, L); window.NAVAL = od.length; paintChrome();
+    const qs = []; { const d = new Date(); d.setMonth(d.getMonth() + 3); for (let i = 0; i < 8; i++) { const y = d.getFullYear(), q = Math.floor(d.getMonth() / 3) + 1; qs.push(y + '-T' + q); d.setMonth(d.getMonth() - 3); } }
+    const tabs = '<div class="chips">' + [['list', '⭐ ' + LL('Avaliações', 'Evaluations')], ['cal', '📅 ' + LL('Calendário', 'Calendar') + (od.length ? ' <span class="badge">' + od.length + '</span>' : '')]].map(x => '<span class="chip ' + (AVTAB === x[0] ? 'on' : '') + '" onclick="AVTAB=\'' + x[0] + '\';renderAval()">' + x[1] + '</span>').join('') + '</div>';
+    const warn = od.length ? '<div class="alertbar">⚠ ' + od.length + ' ' + LL('avaliação(ões) em atraso', 'overdue evaluation(s)') + ': ' + od.slice(0, 12).map(o => esc(o.p.nome) + ' (' + esc(o.p.dept) + ', ' + o.q + ')').join(', ') + (od.length > 12 ? '…' : '') + ' <button onclick="AVTAB=\'cal\';renderAval()">' + LL('Ver', 'View') + '</button></div>' : '';
+    if (AVTAB === 'cal') return renderAvCal(tabs, warn, P0, L, od);
     const by = {}; L.filter(r => r.trimestre === AVQ).forEach(r => (by[r.emp_id] = by[r.emp_id] || []).push(r));
     const list = P.filter(p => byName(p.nome) && byDept([0, 0, 0, p.dept], 3)).sort((a, b) => String(a.dept).localeCompare(b.dept) || String(a.nome).localeCompare(b.nome));
     const done = list.filter(p => by[p.id]).length;
-    document.getElementById('main').innerHTML = '<div class="bar"><b>⭐ ' + LL('Avaliações trimestrais', 'Quarterly evaluations') + '</b><select onchange="AVQ=this.value;renderAval()">' + qs.map(q => '<option' + (q === AVQ ? ' selected' : '') + '>' + q + '</option>').join('') + '</select><span class="muted">' + done + ' / ' + list.length + ' ' + LL('avaliados', 'evaluated') + '</span><span class="sp"></span>' + searchBox() + '</div>' +
+    document.getElementById('main').innerHTML = warn + '<div class="bar">' + tabs + '<select onchange="AVQ=this.value;renderAval()">' + qs.map(q => '<option' + (q === AVQ ? ' selected' : '') + '>' + q + '</option>').join('') + '</select><span class="muted">' + done + ' / ' + list.length + ' ' + LL('avaliados', 'evaluated') + '</span><span class="sp"></span>' + searchBox() + '</div>' +
       '<div class="bar">' + deptChips(P.map(p => [0, 0, 0, p.dept]), 3) + '</div>' +
-      '<div class="card"><p class="muted" style="margin:0">' + LL('Cada pessoa é avaliada de 1 a 5 em perguntas comuns (assiduidade, pontualidade, higiene, comportamento…) e em perguntas da sua função. Assiduidade e pontualidade vêm sugeridas pelos dados reais do trimestre. Podem avaliar o Moussa, o Ali, a Yorna e o responsável da secção — a nota final é a média.', 'Each person gets 1–5 on common questions (attendance, punctuality, hygiene, behaviour…) and on questions for their function. Attendance and punctuality are suggested from the quarter\'s real data. Moussa, Ali, Yorna and the section responsible can evaluate — the final mark is the average.') + '</p></div>' +
-      '<div class="card tw"><table><tr><th>' + t('name') + '</th><th>' + t('dept') + '</th><th>' + LL('Grupo', 'Group') + '</th><th class="n">' + LL('Avaliações', 'Evaluations') + '</th><th class="n">' + LL('Nota', 'Mark') + '</th><th>' + LL('Resultado', 'Result') + '</th><th>' + LL('Decisão', 'Decision') + '</th></tr>' +
-      list.map(p => { const R = by[p.id] || [], sc = R.length ? R.reduce((a, r) => a + avScore(r), 0) / R.length : 0, c = avClass(sc), act = R.map(r => r.acao).filter(Boolean);
-        return '<tr class="click" onclick="avForm(' + p.id + ')"><td><b>' + esc(p.nome) + '</b> <small class="muted">' + p.id + '</small></td><td>' + esc(p.dept) + '</td><td class="muted">' + LL(AV_FUNC[avGroup(p)][0], AV_FUNC[avGroup(p)][1]) + '</td><td class="n">' + (R.length || '<span class="muted">—</span>') + '</td><td class="n">' + (R.length ? '<b>' + sc.toFixed(1) + '</b>' : '') + '</td><td>' + (R.length ? '<span class="st s-' + c[1] + '">' + c[0] + '</span>' : '<span class="muted">' + LL('Por avaliar', 'To evaluate') + '</span>') + '</td><td>' + esc([...new Set(act)].join(', ')) + '</td></tr>'; }).join('') + '</table></div>';
+      '<div class="card"><p class="muted" style="margin:0">' + LL('Modelo da empresa: cada ponto vale <b>0, 1 ou 2</b> (ou N/A). <b>Respeito, Pontualidade e Disciplina</b> são eliminatórios — um 0 = Eliminado. Nota 0–20 = 20 × pontos ÷ máximo. Bónus: ≥18 → 100%, ≥15 → 80%, ≥12 → 60%, ≥10 → 40% do valor base, pago a metade (÷2). Perguntas por função: RH, Faturação, Design/Marketing, Assistente Comercial (das vossas folhas) + Vendas, Armazém, Motoristas, Limpeza/Segurança.', 'Company model: each item is <b>0, 1 or 2</b> (or N/A). <b>Respect, Punctuality and Discipline</b> are eliminatory — a 0 = Eliminated. Mark 0–20 = 20 × points ÷ maximum. Bonus: ≥18 → 100%, ≥15 → 80%, ≥12 → 60%, ≥10 → 40% of the base amount, paid at half (÷2). Questions per function: HR, Invoicing, Design/Marketing, Sales assistant (from your sheets) + Sales, Warehouse, Drivers, Cleaning/Security.') + '</p></div>' +
+      '<div class="card tw"><table><tr><th>' + t('name') + '</th><th>' + t('dept') + '</th><th>' + LL('Grupo', 'Group') + '</th><th class="n">' + LL('Avaliações', 'Evaluations') + '</th><th class="n">' + LL('Nota /20', 'Mark /20') + '</th><th>' + LL('Resultado', 'Result') + '</th><th class="n">' + LL('Bónus', 'Bonus') + '</th><th>' + LL('Decisão', 'Decision') + '</th></tr>' +
+      list.map(p => { const R = by[p.id] || [], S = avSum(R), c = S && avClass(S.nota, S.elim), g = (R[0] && R[0].grupo) || avGroup(p), act = R.map(r => r.acao).filter(Boolean);
+        return '<tr class="click" onclick="avForm(' + p.id + ')"><td><b>' + esc(p.nome) + '</b> <small class="muted">' + p.id + '</small></td><td>' + esc(p.dept) + '</td><td class="muted">' + LL(AV_FUNC[g][0], AV_FUNC[g][1]) + '</td><td class="n">' + (R.length || '<span class="muted">—</span>') + '</td><td class="n">' + (S ? '<b>' + S.nota.toFixed(1) + '</b>' : '') + '</td><td>' + (S ? '<span class="st s-' + c[1] + '">' + c[0] + '</span> <small class="muted">' + S.pct + '%</small>' : '<span class="muted">' + LL('Por avaliar', 'To evaluate') + '</span>') + '</td><td class="n">' + (S && S.bonus ? money(S.bonus) : '') + '</td><td>' + esc([...new Set(act)].join(', ')) + '</td></tr>'; }).join('') + '</table></div>';
   } catch (e) { showErr(e); }
 }
-async function avForm(id, rid) {
+function renderAvCal(tabs, warn, P0, L, od) {
+  const c = avCalCfg(), today = todayStr(), cyc = avCycles('', 4);
+  const st = (s, q) => { const ppl = P0.filter(p => avEligible(p) && p.dept === s.dept && (!p.adm || p.adm <= avQ(q).to)), dn = ppl.filter(p => L.some(r => Number(r.emp_id) === Number(p.id) && r.trimestre === q)).length;
+    const k = dn >= ppl.length && ppl.length ? ['ok', LL('Concluído', 'Done')] : s.ate < today ? ['bad', LL('Atrasado', 'Late')] : s.de <= today ? ['chk', LL('Em curso', 'In progress')] : ['', LL('Agendado', 'Scheduled')];
+    return { ppl: ppl, dn: dn, k: k }; };
+  document.getElementById('main').innerHTML = warn + '<div class="bar">' + tabs + '<span class="muted">' + LL('Início', 'Start') + ' <b>' + fmtDY(c.inicio) + '</b> · ' + c.dias + ' ' + LL('dias por secção', 'days per section') + '</span><span class="sp"></span><button class="btn sec sm" onclick="avCalForm()">⚙ ' + LL('Ajustar calendário', 'Adjust calendar') + '</button></div>' +
+    '<div class="card"><p class="muted" style="margin:0">' + LL('Em cada trimestre avalia-se o trimestre que acabou: em janeiro o T4, em abril o T1, em julho o T2, em outubro o T3. Cada secção tem a sua semana; quem não for avaliado até ao fim da semana da sua secção aparece em atraso (aqui, no menu e no topo da app). Gestão, promotores da K Import e quem entrou depois do fim do trimestre não entram.', 'Each quarter the quarter that just ended is evaluated: January → Q4, April → Q1, July → Q2, October → Q3. Each section has its own week; anyone not evaluated by the end of their section\'s week shows as late (here, in the menu and at the top of the app). Management, K Import promoters and anyone hired after the quarter ended are left out.') + '</p></div>' +
+    cyc.map(cy => '<div class="card tw"><h3>' + LL('Ciclo de ', 'Cycle of ') + fmtDY(cy.inicio) + ' — ' + LL('avalia', 'evaluates') + ' ' + cy.q + '</h3><table><tr><th>' + t('dept') + '</th><th>' + LL('De', 'From') + '</th><th>' + LL('Até', 'To') + '</th><th class="n">' + LL('Pessoas', 'People') + '</th><th class="n">' + LL('Avaliadas', 'Evaluated') + '</th><th>' + LL('Estado', 'Status') + '</th><th>' + LL('Em falta', 'Missing') + '</th></tr>' +
+      cy.secs.map(s => { const x = st(s, cy.q), miss = x.ppl.filter(p => !L.some(r => Number(r.emp_id) === Number(p.id) && r.trimestre === cy.q));
+        return '<tr><td><b>' + esc(s.dept) + '</b></td><td>' + fmtDY(s.de) + '</td><td>' + fmtDY(s.ate) + '</td><td class="n">' + x.ppl.length + '</td><td class="n">' + x.dn + '</td><td>' + (x.k[0] ? '<span class="st s-' + x.k[0] + '">' + x.k[1] + '</span>' : '<span class="muted">' + x.k[1] + '</span>') + '</td><td style="font-size:12.5px">' + (s.de <= today && miss.length ? miss.map(p => '<a href="javascript:void 0" onclick="AVQ=\'' + cy.q + '\';avForm(' + p.id + ')">' + esc(p.nome) + '</a>').join(', ') : '') + '</td></tr>'; }).join('') + '</table></div>').join('');
+}
+function avCalForm() {
+  const c = avCalCfg();
+  modal(LL('Calendário de avaliações', 'Evaluation calendar'), '', '<div class="form"><label>' + LL('Início do 1º ciclo', 'Start of 1st cycle') + '<input id="ac_i" type="date" value="' + c.inicio + '"></label><label>' + LL('Dias por secção', 'Days per section') + '<input id="ac_d" type="number" min="1" max="30" value="' + c.dias + '"></label>' +
+    '<label class="full">' + LL('Ordem das secções (separadas por vírgula)', 'Section order (comma separated)') + '<input id="ac_o" value="' + esc(c.ordem.join(', ')) + '"></label></div><div class="act"><button class="btn sec" onclick="closeModal()">' + t('cancel') + '</button><button class="btn" onclick="avCalSave()">' + t('save') + '</button></div>');
+}
+async function avCalSave() { await call('infracoes', { op: 'acSave', data: { inicio: val('ac_i'), dias: Number(val('ac_d')) || 7, ordem: val('ac_o').split(',').map(x => x.trim()).filter(Boolean) } }); closeModal(); toast(t('saved')); renderAval(); }
+
+async function avForm(id, rid, grp) {
   if (!AVQ) { const d = new Date(); AVQ = d.getFullYear() + '-T' + (Math.floor(d.getMonth() / 3) + 1); }
+  if (!window._av) { try { window._av = (await call('infracoes', { op: 'avList' })).rows || []; } catch (e) { window._av = []; } }
   const p = (CACHE.people || []).find(z => Number(z.id) === Number(id)) || { id: id, nome: '' };
-  const g = avGroup(p), Q = AV_COMMON.concat(AV_FUNC[g][2]);
   const prev = (window._av || []).filter(r => Number(r.emp_id) === Number(id) && r.trimestre === AVQ);
-  const x = prev.find(r => r.id === rid) || { notas: {}, avaliador: AV_WHO[0] };
-  const rg = avQ(AVQ);
+  const last = (window._av || []).filter(r => Number(r.emp_id) === Number(id)).sort((a, b) => String(b.trimestre).localeCompare(a.trimestre))[0] || {};
+  const x = prev.find(r => r.id === rid) || { notas: {}, avaliador: AV_WHO[0], base: last.base || '' };
+  const g = grp || x.grupo || last.grupo || avGroup(p), F = AV_FUNC[g] || AV_FUNC.escritorio, rg = avQ(AVQ);
+  const sel = q => '<select class="av-q" data-k="' + q[0] + '" id="av_' + q[0] + '" onchange="avLive()"><option value="">—</option>' + ['2', '1', '0'].map(v => '<option' + (String((x.notas || {})[q[0]]) === v ? ' selected' : '') + '>' + v + '</option>').join('') + '<option value="na"' + ((x.notas || {})[q[0]] === 'na' ? ' selected' : '') + '>N/A</option></select>';
+  const row = q => '<tr><td>' + LL(q[1], q[2] || q[1]) + (q[3] === 'elim' ? ' <small class="st s-bad">' + LL('eliminatório', 'eliminatory') + '</small>' : '') + '</td><td class="n">' + sel(q) + '</td></tr>';
+  const head = s => '<tr><td colspan="2" style="padding-top:10px"><b>' + s + '</b></td></tr>';
   modal(LL('Avaliação', 'Evaluation') + ' · ' + p.nome + ' · ' + AVQ, '', '<div id="av_facts" class="muted" style="padding:0 14px 8px;font-size:12.5px">' + t('loading') + '</div>' +
     (prev.length ? '<div style="padding:0 14px 8px">' + prev.map(r => '<button class="btn sec sm" onclick="avForm(' + id + ',' + r.id + ')">' + esc(r.avaliador) + ' · ' + avScore(r).toFixed(1) + '</button>').join(' ') + ' <button class="btn sec sm" onclick="avForm(' + id + ')">+ ' + LL('Nova', 'New') + '</button></div>' : '') +
     '<div class="form"><label>' + LL('Avaliador', 'Evaluator') + '<select id="av_who">' + AV_WHO.map(w => '<option' + (x.avaliador === w ? ' selected' : '') + '>' + esc(w) + '</option>').join('') + '</select></label><label>' + LL('Data', 'Date') + '<input id="av_d" type="date" value="' + (x.data || todayStr()) + '"></label>' +
-    '<div class="full"><table>' + Q.map((q, i) => (i === AV_COMMON.length ? '<tr><td colspan="2" style="padding-top:10px"><b>' + LL(AV_FUNC[g][0], AV_FUNC[g][1]) + '</b></td></tr>' : i === 0 ? '<tr><td colspan="2"><b>' + LL('Comuns a todos', 'Common to all') + '</b></td></tr>' : '') +
-      '<tr><td>' + LL(q[1], q[2]) + '</td><td class="n"><select class="av-q" data-k="' + q[0] + '" id="av_' + q[0] + '"><option value="">—</option>' + [5, 4, 3, 2, 1].map(v => '<option' + (Number((x.notas || {})[q[0]]) === v ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></td></tr>').join('') + '</table></div>' +
-    '<label class="full">' + LL('Pontos fortes / a melhorar', 'Strengths / to improve') + '<input id="av_c" value="' + esc(x.comentario || '') + '"></label>' +
+    '<label>' + LL('Perguntas da função', 'Function questions') + '<select id="av_g" onchange="avForm(' + id + ',' + (x.id || 0) + ',this.value)">' + Object.keys(AV_FUNC).map(k => '<option value="' + k + '"' + (k === g ? ' selected' : '') + '>' + LL(AV_FUNC[k][0], AV_FUNC[k][1]) + '</option>').join('') + '</select></label>' +
+    '<label>' + LL('Valor base do bónus (MT)', 'Bonus base amount (MT)') + '<input id="av_b" type="number" min="0" step="100" value="' + esc(x.base || '') + '" oninput="avLive()"></label>' +
+    '<div class="full"><table>' + head(LL('0. Eliminatórios', '0. Eliminatory')) + AV_ELIM.map(q => row(q.concat(['elim']))).join('') +
+      F[2].map((sec, i) => head((i + 1) + '. ' + LL(sec[0], sec[1])) + sec[2].map(row).join('')).join('') +
+      head((F[2].length + 1) + '. ' + LL(AV_EQUIPA[0], AV_EQUIPA[1])) + AV_EQUIPA[2].map(row).join('') + '</table></div>' +
+    '<div class="full" id="av_res" style="font-size:14px"></div>' +
+    '<label class="full">' + LL('Resumo', 'Summary') + '<input id="av_c" value="' + esc(x.comentario || '') + '"></label>' +
+    '<label class="full">' + LL('Para melhorar', 'To improve') + '<input id="av_m" value="' + esc(x.melhorar || '') + '"></label>' +
     '<label>' + LL('Decisão', 'Decision') + '<select id="av_a">' + AV_ACT.map(a => '<option value="' + esc(a[0]) + '"' + (x.acao === a[0] ? ' selected' : '') + '>' + LL(a[0] || '—', a[1]) + '</option>').join('') + '</select></label></div>' +
     '<div class="act">' + (x.id ? '<button class="btn sec" onclick="avDel(' + x.id + ',' + id + ')">' + LL('Apagar', 'Delete') + '</button>' : '') + '<button class="btn sec" onclick="closeModal()">' + t('cancel') + '</button><button class="btn" id="av_btn" onclick="avSave(' + id + ',' + (x.id || 0) + ')">' + t('save') + '</button></div>');
+  avLive();
   try {
     const a = await need('analytics', { from: rg.from, to: rg.to > todayStr() ? todayStr() : rg.to }), q = (a.people || []).find(z => Number(z.id) === Number(id));
     const el = document.getElementById('av_facts'); if (!el) return;
     if (!q) { el.innerHTML = LL('Sem dados de presença neste trimestre (sem relógio).', 'No attendance data this quarter (no clock).'); return; }
-    const sa = q.unj === 0 ? 5 : q.unj === 1 ? 4 : q.unj <= 3 ? 3 : q.unj <= 5 ? 2 : 1, sp = q.lateAdjN <= 1 ? 5 : q.lateAdjN <= 4 ? 4 : q.lateAdjN <= 8 ? 3 : q.lateAdjN <= 14 ? 2 : 1;
-    el.innerHTML = '📊 ' + rg.from.split('-').reverse().join('/') + ' → ' + rg.to.split('-').reverse().join('/') + ': ' + q.worked + '/' + q.due + ' ' + LL('dias', 'days') + ' · ' + LL('faltas injustificadas', 'unjustified absences') + ' <b>' + q.unj + '</b> · ' + LL('dispensas', 'dispensas') + ' ' + q.disp + ' · ' + LL('atrasos', 'late') + ' <b>' + q.lateAdjN + '</b> (' + hmin(q.lateAdjMin) + ') · ' + LL('sem picagem', 'no punch') + ' ' + (q.noPunch || 0) + ' · ' + LL('só uma picagem', 'single punch') + ' ' + q.onePunch +
-      '<br>' + LL('Sugestão: assiduidade', 'Suggested: attendance') + ' <b>' + sa + '</b>, ' + LL('pontualidade', 'punctuality') + ' <b>' + sp + '</b>';
-    if (!x.id) { document.getElementById('av_ass').value = String(sa); document.getElementById('av_pon').value = String(sp); }
+    const sa = q.unj === 0 ? 2 : q.unj <= 2 ? 1 : 0, sp = q.lateAdjN <= 2 ? 2 : q.lateAdjN <= 6 ? 1 : 0;
+    el.innerHTML = '📊 ' + fmtDY(rg.from) + ' → ' + fmtDY(rg.to) + ': ' + q.worked + '/' + q.due + ' ' + LL('dias', 'days') + ' · ' + LL('faltas injustificadas', 'unjustified absences') + ' <b>' + q.unj + '</b> · ' + LL('atrasos', 'late') + ' <b>' + q.lateAdjN + '</b> (' + hmin(q.lateAdjMin) + ') · ' + LL('sem picagem', 'no punch') + ' ' + (q.noPunch || 0) + ' · ' + LL('só uma picagem', 'single punch') + ' ' + q.onePunch +
+      '<br>' + LL('Sugestão: pontualidade', 'Suggested: punctuality') + ' <b>' + sp + '</b>, ' + LL('assiduidade', 'attendance') + ' <b>' + sa + '</b>';
+    if (!x.id) { const a1 = document.getElementById('av_pon'), a2 = document.getElementById('av_ass'); if (a1 && !a1.value) a1.value = String(sp); if (a2 && !a2.value) a2.value = String(sa); avLive(); }
   } catch (e) { const el = document.getElementById('av_facts'); if (el) el.textContent = ''; }
 }
+function avNotas() { const n = {}; document.querySelectorAll('.av-q').forEach(e => { if (e.value !== '') n[e.dataset.k] = e.value === 'na' ? 'na' : Number(e.value); }); return n; }
+function avLive() { const el = document.getElementById('av_res'); if (!el) return; const R = avRes({ notas: avNotas(), base: val('av_b') }), c = avClass(R.nota, R.elim);
+  el.innerHTML = LL('Pontos', 'Points') + ' <b>' + R.pts + ' / ' + R.max + '</b> · ' + LL('Nota', 'Mark') + ' <b>' + R.nota.toFixed(1) + ' / 20</b> · <span class="st s-' + c[1] + '">' + c[0] + '</span> · ' + LL('Bónus', 'Bonus') + ' <b>' + R.pct + '%</b>' + (Number(val('av_b')) ? ' → <b>' + money(R.bonus) + '</b>' : ''); }
 async function avSave(id, rid) {
-  const p = (CACHE.people || []).find(z => Number(z.id) === Number(id)) || {}, notas = {};
-  document.querySelectorAll('.av-q').forEach(e => { if (e.value) notas[e.dataset.k] = Number(e.value); });
-  if (Object.keys(notas).length < 3) return toast(LL('Responda pelo menos às perguntas comuns', 'Answer at least the common questions'));
+  const p = (CACHE.people || []).find(z => Number(z.id) === Number(id)) || {}, notas = avNotas();
+  if (AV_ELIM.some(q => notas[q[0]] === undefined)) return toast(LL('Responda aos 3 pontos eliminatórios', 'Answer the 3 eliminatory items'));
+  if (Object.keys(notas).length < 6) return toast(LL('Responda a mais perguntas', 'Answer more questions'));
   document.getElementById('av_btn').disabled = true;
-  const rec = { emp_id: id, nome: p.nome, dept: p.dept, grupo: avGroup(p), trimestre: AVQ, avaliador: val('av_who'), data: val('av_d'), notas: notas, comentario: val('av_c'), acao: val('av_a') }; if (rid) rec.id = rid;
-  try { await call('infracoes', { op: 'avSave', rec: rec }); closeModal(); toast(t('saved')); if (VIEW === 'aval') renderAval(); } catch (e) { toast(t('error') + ': ' + e); document.getElementById('av_btn').disabled = false; }
+  const R = avRes({ notas: notas, base: val('av_b') });
+  const rec = { emp_id: id, nome: p.nome, dept: p.dept, grupo: val('av_g'), trimestre: AVQ, avaliador: val('av_who'), data: val('av_d'), notas: notas, base: Number(val('av_b')) || '', nota: Math.round(R.nota * 100) / 100, pct: R.pct, bonus: R.bonus, eliminado: R.elim, comentario: val('av_c'), melhorar: val('av_m'), acao: val('av_a'), modelo: 2 }; if (rid) rec.id = rid;
+  try { await call('infracoes', { op: 'avSave', rec: rec }); window._av = null; closeModal(); toast(t('saved')); if (VIEW === 'aval') renderAval(); else hrAlertsBg(); } catch (e) { toast(t('error') + ': ' + e); document.getElementById('av_btn').disabled = false; }
 }
-async function avDel(rid, id) { if (!confirm(LL('Apagar esta avaliação?', 'Delete this evaluation?'))) return; await call('infracoes', { op: 'avDel', rid: rid }); closeModal(); if (VIEW === 'aval') renderAval(); }
+async function avDel(rid, id) { if (!confirm(LL('Apagar esta avaliação?', 'Delete this evaluation?'))) return; await call('infracoes', { op: 'avDel', rid: rid }); window._av = null; closeModal(); if (VIEW === 'aval') renderAval(); }
+
+/* ====================== v75 Leave plan (planning only — never written to the leave records, so balances are untouched) ======================
+   Rules: two people of the same section never off at the same time (unless the section is allowed more), everything finished by 30/09. */
+let FP = null;
+function fpCfg() { return Object.assign({ inicio: '2027-01-04', fim: '2027-09-30', max: {}, itens: {} }, FP || {}); }
+function fpPeople() { return (CACHE.people || []).filter(p => p.estado !== 'Inativo' && !(Number(p.id) >= 900 && Number(p.id) < 950)); }
+/* a leave of n days that starts on d ends after n non-holiday calendar days (Sundays count, holidays do not — the app's own férias rule) */
+function fpEnd(d, n, H) { let c = 0, x = d; while (true) { if (!H[x]) c++; if (c >= n) return x; x = ymdAdd(x, 1); } }
+function fpMonday(d) { const x = new Date(d + 'T12:00:00'); const w = x.getDay(); if (w !== 1) x.setDate(x.getDate() + ((8 - w) % 7)); return x.toISOString().slice(0, 10); }
+function fpDays(p, bal, cfg) {
+  const it = cfg.itens[p.id] || {}; if (it.dias !== undefined && it.dias !== '') return Number(it.dias) || 0;
+  const b = bal[p.id] || {}, y1 = (window._fpRule || {}).y1 || 12, y2 = (window._fpRule || {}).y2 || 30;
+  const ent = p.adm && (new Date(cfg.inicio.slice(0, 4) + '-01-01') - new Date(p.adm)) / (365.25 * 864e5) < 1 ? y1 : y2;
+  return Math.max(0, Number(b.saldo) || 0) + ent;
+}
+function fpBuild(bal, H) {
+  const cfg = fpCfg(), P = fpPeople(), by = {}, out = {};
+  P.forEach(p => (by[p.dept] = by[p.dept] || []).push(p));
+  Object.keys(by).forEach(dept => {
+    const max = Number(cfg.max[dept]) || 1, busy = [];
+    const ppl = by[dept].slice().sort((a, b) => (cfg.itens[b.id] && cfg.itens[b.id].de ? 1 : 0) - (cfg.itens[a.id] && cfg.itens[a.id].de ? 1 : 0) || Number(a.id) - Number(b.id));
+    ppl.forEach(p => {
+      const n = fpDays(p, bal, cfg), it = cfg.itens[p.id] || {};
+      if (!n) { out[p.id] = { p: p, dias: 0 }; return; }
+      const fits = (de, ate) => busy.filter(b => !(ate < b.de || de > b.ate)).length < max;
+      let de = it.de || fpMonday(cfg.inicio), ate = fpEnd(de, n, H), man = !!it.de;
+      if (!man) { let tries = 0; while (!fits(de, ate) && tries < 400) { de = ymdAdd(de, 7); ate = fpEnd(de, n, H); tries++; } }
+      const ch = man && !fits(de, ate); busy.push({ de: de, ate: ate });
+      out[p.id] = { p: p, dias: n, de: de, ate: ate, man: man, fora: ate > cfg.fim, choque: ch };
+    });
+  });
+  return out;
+}
+function fpSecStats(R, cfg) {
+  const S = {}, span = (new Date(cfg.fim) - new Date(cfg.inicio)) / 864e5 + 1;
+  Object.values(R).forEach(r => { const s = S[r.p.dept] = S[r.p.dept] || { dept: r.p.dept, n: 0, dias: 0, fora: 0 }; s.n++; s.dias += r.dias; if (r.fora) s.fora++; });
+  Object.values(S).forEach(s => { s.precisa = Math.max(1, Math.ceil(s.dias * 1.05 / span)); s.max = Number(cfg.max[s.dept]) || 1; });
+  return Object.values(S).sort((a, b) => String(a.dept).localeCompare(b.dept));
+}
+/* real leave taken / requested, from the leave records */
+function fpReal(L, id, from) { return (L.rows || []).filter(l => Number(l.id) === Number(id) && /^Férias/.test(String(l.tipo)) && !/pagas/i.test(l.tipo) && (l.estado === 'Aprovado' || l.estado === 'Pendente') && (l.ate || l.de) >= from); }
+function fpAlerts(R, L) {
+  const today = todayStr(), out = [];
+  Object.values(R).forEach(r => { if (!r.dias || !r.de) return;
+    if (r.de < ymdAdd(today, -7) && !fpReal(L, r.p.id, ymdAdd(r.de, -45)).length) out.push({ p: r.p, txt: LL('devia ter começado férias a ', 'should have started leave on ') + fmtDY(r.de) + LL(' e ainda não tem férias marcadas', ' and still has no leave booked') });
+  });
+  return out;
+}
+async function fpLoad() {
+  const y0 = fpCfg().inicio.slice(0, 4);
+  const [plan, bal, hol, L] = await Promise.all([call('infracoes', { op: 'fpGet' }), need('balances', { year: String(Number(y0) - 1) }), need('holidays', { year: y0 }).catch(() => ({ rows: [] })), need('leaves')]);
+  FP = plan || {}; window._fpRule = bal.rule || {};
+  const B = {}; (bal.rows || []).forEach(b => B[b.id] = b); const H = {}; (hol.rows || []).forEach(r => { if (r.ativo === 'Sim') H[r.data] = 1; });
+  if (!CACHE.people) CACHE.people = await call('people');
+  return { B: B, H: H, L: L };
+}
+async function renderLeavePlan(head) {
+  loading();
+  const D = await fpLoad(), cfg = fpCfg(), R = fpBuild(D.B, D.H), S = fpSecStats(R, cfg), A = fpAlerts(R, D.L); window._fpR = R; window.NFP = A.length; paintChrome();
+  const t0 = new Date(cfg.inicio + 'T12:00:00').getTime(), span = new Date(cfg.fim + 'T12:00:00').getTime() - t0, pos = d => Math.max(0, Math.min(100, (new Date(d + 'T12:00:00').getTime() - t0) / span * 100));
+  const months = []; { const d = new Date(cfg.inicio.slice(0, 7) + '-01T12:00:00'); while (d.toISOString().slice(0, 10) <= cfg.fim) { months.push(d.toISOString().slice(0, 10)); d.setMonth(d.getMonth() + 1); } }
+  const axis = '<div style="position:relative;height:16px;font-size:10.5px;color:var(--mut,#777)">' + months.map(m => '<span style="position:absolute;left:' + pos(m < cfg.inicio ? cfg.inicio : m) + '%">' + MES_AB[Number(m.slice(5, 7)) - 1] + '</span>').join('') + '</div>';
+  const rows = Object.values(R).filter(r => byName(r.p.nome) && byDept([0, 0, 0, r.p.dept], 3)).sort((a, b) => String(a.p.dept).localeCompare(b.p.dept) || String(a.de || 'z').localeCompare(b.de || 'z'));
+  let lastD = '';
+  document.getElementById('main').innerHTML = head +
+    (A.length ? '<div class="alertbar">⚠ ' + A.length + ' ' + LL('alerta(s) de férias', 'leave alert(s)') + ': ' + A.slice(0, 10).map(a => '<b>' + esc(a.p.nome) + '</b> ' + esc(a.txt)).join(' · ') + (A.length > 10 ? '…' : '') + '</div>' : '') +
+    '<div class="bar"><b>🗺 ' + LL('Plano de férias', 'Leave plan') + '</b><span class="muted">' + fmtDY(cfg.inicio) + ' → ' + fmtDY(cfg.fim) + ' · ' + LL('só planeamento — não mexe nos saldos nem nos pedidos', 'planning only — does not touch balances or requests') + '</span><span class="sp"></span>' + searchBox() + '<button class="btn sec sm" onclick="fpCfgForm()">⚙ ' + LL('Datas', 'Dates') + '</button><button class="btn sec sm" onclick="fpReset()">↺ ' + LL('Refazer automático', 'Redo automatically') + '</button><button class="btn sm" onclick="fpSaveAll()">💾 ' + LL('Gravar plano', 'Save plan') + '</button></div>' +
+    '<div class="card tw"><h3>' + LL('Por secção', 'By section') + '</h3><table><tr><th>' + t('dept') + '</th><th class="n">' + LL('Pessoas', 'People') + '</th><th class="n">' + LL('Dias a gozar', 'Days to take') + '</th><th class="n">' + LL('Ao mesmo tempo (máx.)', 'At the same time (max)') + '</th><th class="n">' + LL('Mínimo para caber até ', 'Minimum to fit by ') + fmtD(cfg.fim) + '</th><th>' + LL('Situação', 'Status') + '</th></tr>' +
+      S.map(s => '<tr><td><b>' + esc(s.dept) + '</b></td><td class="n">' + s.n + '</td><td class="n">' + s.dias + '</td><td class="n"><button class="btn sec sm" onclick="fpMax(\'' + esc(s.dept) + '\',-1)">−</button> <b>' + s.max + '</b> <button class="btn sec sm" onclick="fpMax(\'' + esc(s.dept) + '\',1)">+</button></td><td class="n">' + s.precisa + '</td><td>' + (s.fora ? '<span class="st s-bad">' + s.fora + ' ' + LL('não cabem até 30/09', 'do not fit by 30/09') + '</span>' : '<span class="st s-ok">' + LL('Cabe', 'Fits') + '</span>') + '</td></tr>').join('') + '</table>' +
+      '<p class="muted" style="font-size:12.5px">' + LL('Dias a gozar = saldo que sobra de ', 'Days to take = balance left from ') + (Number(cfg.inicio.slice(0, 4)) - 1) + LL(' + direito de ', ' + entitlement for ') + cfg.inicio.slice(0, 4) + LL(' (12 no 1º ano, 30 depois). Regra: ninguém da mesma secção de férias ao mesmo tempo (máx. 1). Se uma secção não cabe com 1, aumente o máximo ou divida as férias em dois períodos (mude os dias da pessoa).', ' (12 in the 1st year, 30 after). Rule: nobody of the same section off at the same time (max 1). If a section does not fit with 1, raise the maximum or split the leave in two periods (change the person\'s days).') + '</p></div>' +
+    '<div class="bar">' + deptChips(fpPeople().map(p => [0, 0, 0, p.dept]), 3) + '</div>' +
+    '<div class="card tw"><table><tr><th>' + t('name') + '</th><th class="n">' + LL('Dias', 'Days') + '</th><th>' + LL('De', 'From') + '</th><th>' + LL('Até', 'To') + '</th><th style="min-width:340px">' + axis + '</th><th>' + LL('Real', 'Actual') + '</th></tr>' +
+      rows.map(r => { const sec = r.p.dept !== lastD ? '<tr><td colspan="6" style="padding-top:10px"><b>' + esc(r.p.dept) + '</b></td></tr>' : ''; lastD = r.p.dept;
+        const real = r.de ? fpReal(D.L, r.p.id, ymdAdd(r.de, -45)) : [];
+        const bar = r.de ? '<div style="position:relative;height:14px;background:var(--soft,#f3f4f6);border-radius:4px"><div title="' + fmtDY(r.de) + ' → ' + fmtDY(r.ate) + '" style="position:absolute;left:' + pos(r.de) + '%;width:' + Math.max(1, pos(r.ate) - pos(r.de)) + '%;top:0;bottom:0;border-radius:4px;background:' + (r.fora || r.choque ? '#dc2626' : r.man ? '#2563eb' : '#60a5fa') + '"></div></div>' : '';
+        return sec + '<tr class="click" onclick="fpEdit(' + r.p.id + ')"><td>' + esc(r.p.nome) + ' <small class="muted">' + r.p.id + '</small>' + (r.man ? ' <small class="muted">✎</small>' : '') + '</td><td class="n">' + r.dias + '</td><td>' + (r.de ? fmtDY(r.de) : '—') + '</td><td>' + (r.ate ? fmtDY(r.ate) : '') + (r.fora ? ' <span class="st s-bad">' + LL('depois de 30/09', 'after 30/09') + '</span>' : '') + (r.choque ? ' <span class="st s-bad">' + LL('choca', 'clash') + '</span>' : '') + '</td><td>' + bar + '</td><td style="font-size:12px">' + real.map(l => '<span class="st s-' + (l.estado === 'Aprovado' ? 'ok' : 'chk') + '">' + fmtD(l.de) + (l.ate && l.ate !== l.de ? '→' + fmtD(l.ate) : '') + '</span>').join(' ') + '</td></tr>'; }).join('') + '</table></div>';
+}
+function fpEdit(id) {
+  const r = (window._fpR || {})[id]; if (!r) return; const it = fpCfg().itens[id] || {};
+  modal(LL('Plano de férias', 'Leave plan') + ' · ' + r.p.nome, '', '<div class="form"><label>' + LL('Início', 'Start') + '<input id="fe_d" type="date" value="' + (it.de || r.de || '') + '"></label><label>' + LL('Dias', 'Days') + '<input id="fe_n" type="number" min="0" value="' + r.dias + '"></label>' +
+    '<p class="muted full">' + LL('Deixe o início vazio para o plano escolher a data. Mudar os dias aqui não altera o saldo real.', 'Leave the start empty to let the plan choose. Changing days here does not change the real balance.') + '</p></div>' +
+    '<div class="act"><button class="btn sec" onclick="fpEditSave(' + id + ',true)">' + LL('Automático', 'Automatic') + '</button><button class="btn sec" onclick="closeModal()">' + t('cancel') + '</button><button class="btn" onclick="fpEditSave(' + id + ')">' + t('save') + '</button></div>');
+}
+async function fpPersist() { await call('infracoes', { op: 'fpSave', data: fpCfg() }); }
+async function fpEditSave(id, auto) { const c = fpCfg(); c.itens = Object.assign({}, c.itens); if (auto) delete c.itens[id]; else c.itens[id] = { de: val('fe_d'), dias: val('fe_n') }; FP = c; await fpPersist(); closeModal(); toast(t('saved')); renderLeavePlan(fpHead()); }
+async function fpMax(dept, d) { const c = fpCfg(); c.max = Object.assign({}, c.max); c.max[dept] = Math.max(1, (Number(c.max[dept]) || 1) + d); FP = c; await fpPersist(); renderLeavePlan(fpHead()); }
+async function fpReset() { if (!confirm(LL('Apagar as datas escolhidas à mão e refazer tudo automaticamente?', 'Clear hand-picked dates and redo everything automatically?'))) return; const c = fpCfg(); Object.keys(c.itens).forEach(k => { if (c.itens[k]) c.itens[k] = { dias: c.itens[k].dias }; }); FP = c; await fpPersist(); renderLeavePlan(fpHead()); }
+async function fpSaveAll() { const c = fpCfg(); c.itens = Object.assign({}, c.itens); Object.values(window._fpR || {}).forEach(r => { if (r.de) c.itens[r.p.id] = Object.assign({}, c.itens[r.p.id] || {}, { de: r.de }); }); FP = c; await fpPersist(); toast(LL('Plano gravado — as datas ficam fixas', 'Plan saved — dates are now fixed')); renderLeavePlan(fpHead()); }
+function fpCfgForm() { const c = fpCfg(); modal(LL('Período do plano', 'Plan period'), '', '<div class="form"><label>' + LL('Início', 'Start') + '<input id="fc_i" type="date" value="' + c.inicio + '"></label><label>' + LL('Tudo acabado até', 'All finished by') + '<input id="fc_f" type="date" value="' + c.fim + '"></label></div><div class="act"><button class="btn sec" onclick="closeModal()">' + t('cancel') + '</button><button class="btn" onclick="fpCfgSave()">' + t('save') + '</button></div>'); }
+async function fpCfgSave() { const c = fpCfg(); c.inicio = val('fc_i'); c.fim = val('fc_f'); FP = c; await fpPersist(); closeModal(); renderLeavePlan(fpHead()); }
+function fpHead() { return window._lvHead || ''; }
+
+/* ---------- background HR alerts (overdue evaluations, leave plan) → menu badges + top bar ---------- */
+async function hrAlertsBg() {
+  if (window.ROLE === 'assistant' || window._hrBusy) return; window._hrBusy = true;
+  try {
+    const P = CACHE.people || (CACHE.people = await call('people'));
+    const L = (await call('infracoes', { op: 'avList' })).rows || []; await avLoadCal(); const od = avOverdue(P, L); window.NAVAL = od.length;
+    try { const D = await fpLoad(); if (FP && FP.itens && Object.keys(FP.itens).length) { const A = fpAlerts(fpBuild(D.B, D.H), D.L); window.NFP = A.length; window._fpA = A; } } catch (e) {}
+    window._avOD = od; paintChrome();
+  } catch (e) {} finally { window._hrBusy = false; }
+}
 
 /* ====================== v74 Worker full record: everything about one person ====================== */
 async function loadP360(id) {
@@ -2859,7 +3086,7 @@ async function loadP360(id) {
   h += card('⭐ ' + LL('Avaliações', 'Evaluations'), Object.keys(byQ).length ? '<table>' + Object.keys(byQ).map(q => { const sc = byQ[q].reduce((a, r) => a + avScore(r), 0) / byQ[q].length, c = avClass(sc); return '<tr><td>' + q + '</td><td>' + byQ[q].map(r => esc(r.avaliador) + ' ' + avScore(r).toFixed(1)).join(' · ') + '</td><td class="n"><b>' + sc.toFixed(1) + '</b></td><td><span class="st s-' + c[1] + '">' + c[0] + '</span></td><td>' + esc(byQ[q].map(r => r.acao).filter(Boolean).join(', ')) + '</td></tr>'; }).join('') + '</table>' : none, '<button class="btn sec sm" onclick="AVQ=AVQ||\'\';avForm(' + id + ')">+ ' + LL('Avaliar', 'Evaluate') + '</button>');
   /* bonus (manager only) */
   if (bn && bn.months) {
-    const cfg = bn.cfg || BN_DEF, rows = Object.keys(bn.months).sort().reverse().map(m => { const o = bnCalc(cfg, bn.months[m], CACHE.people || []).per.find(z => Number(z.id) === Number(id)); return o ? [m, o, bn.months[m].pago] : null; }).filter(Boolean);
+    window._bn = bn; const cfg = bn.cfg || BN_DEF, rows = [...new Set(Object.keys(bn.months).concat(Object.keys((bn.feed && bn.feed.months) || {})))].sort().reverse().map(m => { const o = bnCalc(cfg, bn.months[m] || { totais: {}, extras: [] }, CACHE.people || [], m).per.find(z => Number(z.id) === Number(id)); return o ? [m, o, (bn.months[m] || {}).pago] : null; }).filter(Boolean);
     h += card('💰 ' + LL('Bónus e pagamentos externos', 'Bonus and external payments') + ' 🔒', rows.length ? '<table>' + rows.map(r => '<tr><td>' + r[0] + '</td><td class="muted">' + esc([...new Set(r[1].why)].join(' · ')) + '</td><td class="n"><b>' + money(r[1].total) + '</b></td><td>' + (r[2] ? '<span class="st s-ok">' + LL('Pago', 'Paid') + '</span>' : '<span class="st s-chk">' + LL('Por pagar', 'Unpaid') + '</span>') + '</td></tr>').join('') + '</table>' : none);
   }
   box.innerHTML = '<h3 style="margin:4px 14px 8px">📇 ' + LL('Ficha completa', 'Full record') + '</h3>' + h;
