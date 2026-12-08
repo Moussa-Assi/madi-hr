@@ -564,7 +564,13 @@ function renderPending(d) {
       '<div class="pc"><div class="row"><b class="click" onclick="openPerson(' + r[1] + ')">' + esc(r[2]) + '</b><span class="muted">' + esc(r[3]) + ' · ' + dow(r[0]) + ' ' + fmtD(r[0]) + '</span></div>' +
       '<div class="row muted">' + t('in') + ': <b>' + (hm(r[4]) || '—') + '</b> &nbsp; ' + t('out') + ': <b>' + (hm(r[5]) || '—') + '</b>' +
         (r[11] && r[11] !== 'Hik-Connect' ? ' &nbsp; · ' + (String(r[11]).indexOf('ª vez') > 0 ? '<span class="st s-bad">⚠ ' + esc(r[11]) + '</span>' : esc(r[11])) : '') + '</div>' +
-      '<div class="row"><select id="ps' + i + '" onchange="pendMark()"><option value="">' + t('selectStatus') + '</option>' + stOpts(RESOLVE) + '</select></div>' +
+      '<div class="row"><select id="ps' + i + '" onchange="pendMark()"><option value="">' + t('selectStatus') + '</option>' + stOpts(RESOLVE) + '<option value="__ot">⏱ ' + LL('Horas extra (presente + horas extra)', 'Overtime (present + overtime)') + '</option></select></div>' +
+      '<div id="pot' + i + '" class="pot" style="background:var(--soft,#f6f7f9);border-radius:8px;padding:8px;margin:6px 0;display:none;grid-template-columns:1fr 1fr;gap:6px">' +
+        '<label style="grid-column:1/-1">' + LL('Tipo', 'Type') + '<select id="pott' + i + '">' + OT_TP().map(x => '<option value="' + x[0] + '">' + x[1] + '</option>').join('') + '</select></label>' +
+        '<label>' + LL('Início', 'Start') + '<input type="time" id="poti' + i + '"></label><label>' + LL('Fim', 'End') + '<input type="time" id="potf' + i + '" value="' + (hm(r[5]) || '') + '"></label>' +
+        '<label style="grid-column:1/-1">' + LL('Onde', 'Where') + '<input id="potw' + i + '" placeholder="' + LL('ex.: Loja, entrega ao cliente…', 'e.g. shop, delivery to client…') + '"></label>' +
+        '<label style="grid-column:1/-1">' + LL('Porquê (motivo)', 'Why (reason)') + '<input id="potm' + i + '"></label>' +
+        '<label style="grid-column:1/-1">' + LL('Viatura (matrícula, se usou)', 'Vehicle (plate, if used)') + '<input id="potv' + i + '"></label></div>' +
       '<textarea id="pn' + i + '" placeholder="' + t('note') + '"></textarea></div>').join('') + '</div>' +
       '<div class="pendbar"><select id="psAll" onchange="pendAll(this.value)"><option value="">' + LL('Aplicar a todos os visíveis…', 'Apply to all shown…') + '</option>' + stOpts(RESOLVE) + '</select>' +
       '<span id="pendN" class="muted">' + LL('Nenhuma alteração', 'No changes') + '</span><span class="sp"></span><button class="btn" id="pendSave" disabled onclick="resolveAll()">💾 ' + t('save') + '</button></div>'
@@ -573,7 +579,7 @@ function renderPending(d) {
 }
 function pendMark() {
   const rows = window._pend || []; let n = 0;
-  rows.forEach((r, i) => { const s = document.getElementById('ps' + i), c = s && s.closest('.pc'); if (!s) return; if (s.value) n++; if (c) c.classList.toggle('pcsel', !!s.value); });
+  rows.forEach((r, i) => { const s = document.getElementById('ps' + i), c = s && s.closest('.pc'); if (!s) return; if (s.value) n++; if (c) c.classList.toggle('pcsel', !!s.value); const o = document.getElementById('pot' + i); if (o) o.style.display = s.value === '__ot' ? 'grid' : 'none'; });
   const lab = document.getElementById('pendN'), b = document.getElementById('pendSave');
   if (lab) lab.textContent = n ? LL(n + ' alterado(s) — prima Guardar', n + ' changed — press Save') : LL('Nenhuma alteração', 'No changes');
   if (b) { b.disabled = !n; b.textContent = '💾 ' + t('save') + (n ? ' (' + n + ')' : ''); }
@@ -585,8 +591,25 @@ async function resolveAll() {
   if (!todo.length) return;
   const b = document.getElementById('pendSave'), lab = document.getElementById('pendN'); b.disabled = true;
   let ok = 0; const fail = [];
+  /* overtime rows: every detail must be filled before anything is saved */
+  for (const [r, st] of todo) { if (st !== '__ot') continue; const i = rows.indexOf(r);
+    if (!val('poti' + i) || !val('potf' + i) || !val('potw' + i).trim() || !val('potm' + i).trim()) { const o = document.getElementById('pot' + i); if (o) o.scrollIntoView({ block: 'center' }); return toast(r[2] + ' · ' + fmtD(r[0]) + ': ' + LL('preencha início, fim, onde e porquê das horas extra', 'fill in start, end, where and why of the overtime')); }
+    if (!otVehOk(val('potv' + i))) return toast(r[2] + ': ' + LL('matrícula desconhecida', 'unknown plate')); }
+  let meta = null;
   for (const [r, st, note] of todo) {
     lab.textContent = LL('A guardar ', 'Saving ') + (ok + fail.length + 1) + ' / ' + todo.length + '…';
+    if (st === '__ot') {
+      const i = rows.indexOf(r), L = [{ data: r[0], inicio: val('poti' + i), fim: val('potf' + i), tipo: val('pott' + i) || 'depois', onde: val('potw' + i).trim(), motivo: val('potm' + i).trim(), viatura: val('potv' + i).trim().toUpperCase() }];
+      try {
+        meta = meta || await otMeta();
+        const pe = (meta.people || []).find(p => Number(p.id) === Number(r[1])) || { id: r[1], nome: r[2] };
+        const c = await call(otAct(), { id: r[1], dados: { linhas: L, _gps: 1 } }); const bad = (c.linhas || []).find(z => z.err); if (bad) throw new Error(bad.err);
+        await call('resolve', { id: r[1], date: r[0], nome: r[2], st: 'Presente', old: r[6], motivo: (note ? note + ' · ' : '') + LL('Horas extra ', 'Overtime ') + L[0].inicio + '–' + L[0].fim });
+        const sub = await call('otOwner', { tipo: 'Horas extra', id: r[1], ref: '', draft: 1, carta: cartaOt(pe, meta, c.linhas, c.total, ''), dados: { linhas: L, notas: '' } });
+        LTR_BATCH = (LTR_BATCH || []).concat([sub.n]); ok++;
+      } catch (e) { fail.push(r[2] + ' ' + fmtD(r[0]) + ': ' + (e.message || e)); }
+      continue;
+    }
     try { await call('resolve', { id: r[1], date: r[0], nome: r[2], st: st, old: r[6], motivo: note }); ok++; }
     catch (e) { fail.push(r[2] + ' ' + fmtD(r[0]) + ': ' + (e.message || e)); }
   }
