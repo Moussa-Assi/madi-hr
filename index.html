@@ -3749,7 +3749,7 @@ async function renderTg(head, poll) {
 /* Settings → Cartrack: the Fleet API credentials (Fleetweb → Settings → API Settings → Administrator credentials). Saved on the server only. */
 async function renderCt(head) {
   const main = document.getElementById('main');
-  let st = { configured: false }; try { if (typeof sbc !== 'undefined') { const r = await sbc.rpc('hr_cartrack_status'); if (!r.error) st = r.data; } } catch (e) {}
+  let st = { configured: false }; try { if (typeof sbc !== 'undefined') { const r = await sbc.rpc('hr_cartrack_status'); if (!r.error) st = r.data; } } catch (e) {} window._ctSt = st;
   main.innerHTML = head + '<div class="card" style="padding:14px"><h3 style="margin-top:0">🚚 Cartrack — ' + LL('ligação à frota', 'fleet connection') + '</h3>' +
     '<p class="muted" style="margin:0 0 10px">' + LL('Serve para confirmar as horas extra e os dias «a verificar» dos motoristas com as viagens reais das viaturas (de onde saiu, onde parou e quanto tempo, a que horas voltou).', 'Used to confirm drivers\' overtime and «to check» days with the vehicles\' real trips (where they left from, where they stopped and for how long, when they came back).') + '</p>' +
     '<p style="margin:0 0 12px">' + (st.configured ? '<span class="st s-ok">✓ ' + LL('Credenciais guardadas', 'Credentials saved') + '</span> <span class="muted">' + LL('utilizador', 'username') + ': ' + esc(st.user) + '</span>' : '<span class="st s-bad">' + LL('Ainda não ligado', 'Not connected yet') + '</span>') + '</p>' +
@@ -3757,12 +3757,13 @@ async function renderCt(head) {
     '<label>' + LL('Palavra-passe da API (gerada em API Settings)', 'API password (generated in API Settings)') + '<input id="ct_p" type="password" autocomplete="new-password" placeholder="' + (st.configured ? LL('••••• (guardada — escreva só para mudar)', '••••• (saved — type only to change)') : '') + '"></label>' +
     '<div class="act full"><button class="btn" onclick="ctSave()">' + t('save') + '</button><button class="btn sec" onclick="ctTest()"' + (st.configured ? '' : ' disabled') + '>⚡ ' + LL('Testar ligação', 'Test connection') + '</button></div></div>' +
     '<div id="ct_out" style="margin-top:12px"></div></div>' +
-    '<div class="card" style="padding:14px"><h3 style="margin-top:0">🚚 ' + LL('Segunda conta de frota (opcional)', 'Second fleet account (optional)') + '</h3>' +
-    '<p class="muted" style="margin:0 0 10px">' + LL('Para as viaturas que estão noutra conta Cartrack. As viaturas das duas contas aparecem juntas na mesma lista; cada uma lê o GPS da sua própria conta.', 'For vehicles kept in another Cartrack account. Vehicles from both accounts appear together in the same list; each one reads GPS from its own account.') + '</p>' +
-    '<p style="margin:0 0 12px">' + (st.configured2 ? '<span class="st s-ok">✓ ' + LL('Credenciais guardadas', 'Credentials saved') + '</span> <span class="muted">' + LL('utilizador', 'username') + ': ' + esc(st.user2) + '</span>' : '<span class="muted">' + LL('Ainda não ligada', 'Not connected yet') + '</span>') + '</p>' +
-    '<div class="form"><label>' + LL('Utilizador da API (conta 2)', 'API username (account 2)') + '<input id="ct_u2" autocomplete="off" value="' + esc(st.user2 || '') + '"></label>' +
-    '<label>' + LL('Palavra-passe da API (conta 2)', 'API password (account 2)') + '<input id="ct_p2" type="password" autocomplete="new-password" placeholder="' + (st.configured2 ? LL('••••• (guardada — escreva só para mudar)', '••••• (saved — type only to change)') : '') + '"></label>' +
-    '<div class="act full"><button class="btn" onclick="ctSave2()">' + t('save') + '</button><button class="btn sec" onclick="ctTest2()"' + (st.configured2 ? '' : ' disabled') + '>⚡ ' + LL('Testar ligação', 'Test connection') + '</button></div></div><div id="ct_out2" style="margin-top:12px"></div></div>';
+    '<div class="card" style="padding:14px"><h3 style="margin-top:0">🚚 ' + LL('Outras contas de frota (uma por empresa)', 'Other fleet accounts (one per company)') + '</h3>' +
+    '<p class="muted" style="margin:0 0 10px">' + LL('As viaturas de todas as contas aparecem juntas na mesma lista. Uma viatura que já existe numa conta anterior não é repetida. Cada viatura lê o GPS da sua própria conta.', 'Vehicles from all accounts appear together in one list. A vehicle already in an earlier account is not repeated. Each vehicle reads GPS from its own account.') + '</p>' +
+    '<table><tr><th>' + LL('Conta', 'Account') + '</th><th>' + LL('Empresa', 'Company') + '</th><th>' + LL('Utilizador da API', 'API username') + '</th><th></th></tr>' +
+    (st.accounts || []).map(a => '<tr><td>' + a.n + '</td><td>' + esc(a.label || '—') + '</td><td>' + esc(a.user) + (a.configured ? '' : ' <span class="st s-bad">' + LL('sem palavra-passe', 'no password') + '</span>') + '</td><td style="white-space:nowrap"><button class="btn sec sm" onclick="ctTestN(' + a.n + ')">⚡ ' + LL('Testar', 'Test') + '</button> <button class="btn sec sm" onclick="ctAccForm(' + a.n + ',\'' + esc(a.user) + '\',\'' + esc(a.label || '') + '\')">✎</button> <button class="btn sec sm" onclick="ctAccDel(' + a.n + ')">✕</button></td></tr>').join('') +
+    ((st.accounts || []).length ? '' : '<tr><td colspan="4" class="muted">' + LL('Nenhuma ainda', 'None yet') + '</td></tr>') + '</table>' +
+    ((st.accounts || []).length < 8 ? '<div class="act"><button class="btn" onclick="ctAccForm()">+ ' + LL('Adicionar conta de frota', 'Add fleet account') + '</button></div>' : '') +
+    '<div id="ct_out2" style="margin-top:12px"></div></div>';
   main.dataset.head = head;
   if (st.configured) ctTest();
 }
@@ -3784,15 +3785,25 @@ async function perFimSave(pk, del) {
     closeModal(); invalidate(); toast(LL('Período ', 'Period ') + pk + ': ' + fmtD(r.range.from) + ' → ' + fmtD(r.range.to) + ' · ' + LL('seguinte a partir de ', 'next from ') + fmtD(r.next.from)); render();
   } catch (e) { toast(t('error') + ': ' + (e.message || e)); if (b) b.disabled = false; }
 }
-async function ctSave2() {
-  const u = val('ct_u2').trim(), p = val('ct_p2');
-  if (!u || !p) return toast(LL('Escreva o utilizador e a palavra-passe da API', 'Enter the API username and password'));
-  try { const r = await sbc.rpc('hr_cartrack_set2', { u: u, pw: p }); if (r.error) throw new Error(r.error.message); toast(t('saved')); CACHE.otmeta = null; await renderCt(document.getElementById('main').dataset.head || ''); ctTest2(); } catch (e) { toast(t('error') + ': ' + (e.message || e)); }
+function ctAccForm(n, u, lbl) {
+  if (!n) { const used = (window._ctSt && window._ctSt.accounts || []).map(a => a.n); for (n = 2; n <= 9 && used.includes(n); n++); }
+  modal(LL('Conta de frota ', 'Fleet account ') + n, '', '<div class="form"><label class="full">' + LL('Empresa (nome para reconhecer)', 'Company (name to recognise it)') + '<input id="ca_l" value="' + esc(lbl || '') + '" placeholder="ex.: Casa Perfumaria"></label>' +
+    '<label>' + LL('Utilizador da API', 'API username') + '<input id="ca_u" autocomplete="off" value="' + esc(u || '') + '"></label><label>' + LL('Palavra-passe da API', 'API password') + '<input id="ca_p" type="password" autocomplete="new-password" placeholder="' + (u ? LL('escreva só para mudar', 'type only to change') : '') + '"></label></div>' +
+    '<div class="act"><button class="btn sec" onclick="closeModal()">' + t('cancel') + '</button><button class="btn" onclick="ctAccSave(' + n + ')">' + t('save') + '</button></div>');
 }
-async function ctTest2() {
+async function ctAccSave(n) {
+  try { const r = await sbc.rpc('hr_cartrack_setn', { n: n, u: val('ca_u').trim(), pw: val('ca_p'), lbl: val('ca_l').trim() }); if (r.error) throw new Error(r.error.message);
+    closeModal(); toast(t('saved')); CACHE.otmeta = null; await renderCt(document.getElementById('main').dataset.head || ''); ctTestN(n);
+  } catch (e) { toast(t('error') + ': ' + (e.message || e)); }
+}
+async function ctAccDel(n) { if (!confirm(LL('Retirar a conta ' + n + '? As viaturas dela saem da lista.', 'Remove account ' + n + '? Its vehicles leave the list.'))) return;
+  try { const r = await sbc.rpc('hr_cartrack_deln', { n: n }); if (r.error) throw new Error(r.error.message); CACHE.otmeta = null; toast(t('saved')); renderCt(document.getElementById('main').dataset.head || ''); } catch (e) { toast(t('error') + ': ' + (e.message || e)); } }
+async function ctTestN(n) {
   const o = document.getElementById('ct_out2'); if (!o) return; o.innerHTML = '<span class="muted">' + t('loading') + '</span>';
-  try { const r = await call('cartrack', { op: 'test2' }); CACHE.otmeta = null; window._ctTested = 0;
-    o.innerHTML = '<span class="st s-ok">✓ ' + LL('Conta 2 ligada — ' + r.n + ' viatura(s), já na lista geral. Escolha o departamento delas na tabela acima.', 'Account 2 connected — ' + r.n + ' vehicle(s), now in the main list. Set their department in the table above.') + '</span><div class="muted" style="margin-top:6px;font-size:12.5px">' + (r.vehicles || []).map(v => esc(v.reg) + (v.nome ? ' · ' + esc(v.nome) : '')).join(' — ') + '</div>';
+  try { const r = await call('cartrack', { op: 'testN', acc: n }); CACHE.otmeta = null;
+    o.innerHTML = '<span class="st s-ok">✓ ' + LL('Conta ' + n + ' ligada: ' + r.n + ' viatura(s) na conta · ' + r.novas + ' nova(s) adicionada(s) à lista', 'Account ' + n + ' connected: ' + r.n + ' vehicle(s) in the account · ' + r.novas + ' new added to the list') + '</span>' +
+      (r.repetidas && r.repetidas.length ? '<div class="muted" style="margin-top:6px">' + LL('Já existiam noutra conta (não repetidas): ', 'Already in another account (not repeated): ') + r.repetidas.map(esc).join(', ') + '</div>' : '') +
+      '<div class="muted" style="margin-top:6px;font-size:12.5px">' + (r.vehicles || []).map(v => esc(v.reg) + (v.nome ? ' · ' + esc(v.nome) : '')).join(' — ') + '</div><p>' + LL('Escolha o departamento das novas viaturas na tabela acima.', 'Set the department of the new vehicles in the table above.') + '</p>';
     ctTest();
   } catch (e) { o.innerHTML = '<span class="st s-bad">' + esc(e.message || e) + '</span>'; }
 }
