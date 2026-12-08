@@ -3771,6 +3771,19 @@ async function ctSave() {
   if (!u || !p) return toast(LL('Escreva o utilizador e a palavra-passe da API', 'Enter the API username and password'));
   try { const r = await sbc.rpc('hr_cartrack_set', { u: u, pw: p }); if (r.error) throw new Error(r.error.message); toast(t('saved')); await renderCt(document.getElementById('main').dataset.head || ''); ctTest(); } catch (e) { toast(t('error') + ': ' + (e.message || e)); }
 }
+/* closing date of a pay period: the next period starts the day after, whatever the weekday or holiday */
+function perFimForm(pk, from, to) {
+  modal(LL('Data de fecho do período ', 'Closing date of period ') + pk, '', '<div class="form"><p class="muted full">' + LL('O período começa a ', 'The period starts on ') + fmtDY(from) + '. ' + LL('Escolha o último dia deste período; o período seguinte começa logo no dia a seguir (mesmo que seja sábado, domingo ou feriado).', 'Choose the last day of this period; the next period starts the very next day (even on a Saturday, Sunday or holiday).') + '</p>' +
+    '<label>' + LL('Último dia do período', 'Last day of the period') + '<input type="date" id="pf_d" value="' + to + '" oninput="document.getElementById(\'pf_n\').textContent=this.value?fmtDY(ymdAdd(this.value,1)):\'\'"></label>' +
+    '<p class="full">' + LL('Período seguinte começa a ', 'Next period starts on ') + '<b id="pf_n">' + fmtDY(ymdAdd(to, 1)) + '</b></p></div>' +
+    '<div class="act"><button class="btn sec" onclick="perFimSave(\'' + pk + '\',1)">' + LL('Voltar ao normal', 'Back to normal') + '</button><button class="btn sec" onclick="closeModal()">' + t('cancel') + '</button><button class="btn" id="pf_b" onclick="perFimSave(\'' + pk + '\')">' + t('save') + '</button></div>');
+}
+async function perFimSave(pk, del) {
+  const b = document.getElementById('pf_b'); if (b) b.disabled = true;
+  try { const r = await call('settingSave', { skey: 'PERIODO_FIM|' + pk, value: del ? '' : val('pf_d'), del: !!del });
+    closeModal(); invalidate(); toast(LL('Período ', 'Period ') + pk + ': ' + fmtD(r.range.from) + ' → ' + fmtD(r.range.to) + ' · ' + LL('seguinte a partir de ', 'next from ') + fmtD(r.next.from)); render();
+  } catch (e) { toast(t('error') + ': ' + (e.message || e)); if (b) b.disabled = false; }
+}
 async function ctSave2() {
   const u = val('ct_u2').trim(), p = val('ct_p2');
   if (!u || !p) return toast(LL('Escreva o utilizador e a palavra-passe da API', 'Enter the API username and password'));
@@ -4063,7 +4076,7 @@ function renderPay(d) {
   const H = ['cNo', 'id', 'name', 'pEf', 'cSector', 'pBase', 'cHE', 'cVHE', 'cOut', 'cGross', 'cAbsD', 'cAbsV', 'cLateM', 'cLateV', 'pInss', 'cPrev', 'cNew', 'cPaid', 'cPaidX', 'cBal', 'cTotD', 'cNet'];
   document.getElementById('main').innerHTML =
     '<div class="bar"><b>' + t('pay') + '</b><select onchange="PAYP=this.value;render()">' + d.periods.map(k => '<option value="' + k + '"' + (k === d.periodo ? ' selected' : '') + '>' + k + (d.closedMap[k] ? ' ✓' : '') + '</option>').join('') + '</select>' +
-    '<span class="muted">' + fmtDY(d.from) + ' → ' + fmtDY(d.to) + '</span>' +
+    '<span class="muted">' + fmtDY(d.from) + ' → ' + fmtDY(d.to) + '</span>' + (d.closed || isA() ? '' : '<button class="btn sec sm" onclick="perFimForm(\'' + d.periodo + '\',\'' + d.from + '\',\'' + d.to + '\')">📅 ' + LL('Data de fecho', 'Closing date') + '</button>') +
     (d.closed ? '<span class="st s-ok">' + t('pClosedOn') + ' ' + esc(d.closedAt) + '</span>' + (d.copyUrl ? '<a class="btn sec sm" target="_blank" rel="noopener" href="' + esc(d.copyUrl) + '">' + (LANG === 'pt' ? 'Cópia guardada' : 'Saved copy') + '</a>' : '') : '<span class="st s-chk">' + t('pDraft') + '</span>' + (d.upTo ? '<span class="muted">' + t('pUpTo') + ' ' + fmtD(d.upTo) + '</span>' : '')) +
     '<button class="btn sec sm" onclick="VIEW=\'recl\';render()">🧾 ' + LL('Reclamações', 'Complaints') + '</button>' + (d.closed ? '' : '<button class="btn sec sm" onclick="payFresh()">' + t('pRecalc') + '</button>') + '<span class="sp"></span>' + (isA() ? '' : '<button class="btn sec" onclick="payCompanies()">' + t('pCoInfo') + '</button>') + '<button class="btn sec" id="pxb" onclick="payExport()">' + t('exportS') + '</button>' +
     (d.canReopen ? '<button class="btn sec" onclick="payReopen()">' + t('pReopen') + '</button>' : '') + (d.canClose ? '<button class="btn" onclick="payClose()">' + t('pClose') + '</button>' : '') + '</div>' +
