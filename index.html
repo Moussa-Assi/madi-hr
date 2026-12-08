@@ -570,7 +570,7 @@ function renderPending(d) {
         '<label>' + LL('Início', 'Start') + '<input type="time" id="poti' + i + '"></label><label>' + LL('Fim', 'End') + '<input type="time" id="potf' + i + '" value="' + (hm(r[5]) || '') + '"></label>' +
         '<label style="grid-column:1/-1">' + LL('Onde', 'Where') + '<input id="potw' + i + '" placeholder="' + LL('ex.: Loja, entrega ao cliente…', 'e.g. shop, delivery to client…') + '"></label>' +
         '<label style="grid-column:1/-1">' + LL('Porquê (motivo)', 'Why (reason)') + '<input id="potm' + i + '"></label>' +
-        '<label style="grid-column:1/-1">' + LL('Viatura (matrícula, se usou)', 'Vehicle (plate, if used)') + '<input id="potv' + i + '"></label></div>' +
+        '<label style="grid-column:1/-1">' + LL('Viatura (se usou)', 'Vehicle (if used)') + '<select id="potv' + i + '"><option value="">' + LL('— sem viatura —', '— no vehicle —') + '</option></select></label></div>' +
       '<textarea id="pn' + i + '" placeholder="' + t('note') + '"></textarea></div>').join('') + '</div>' +
       '<div class="pendbar"><select id="psAll" onchange="pendAll(this.value)"><option value="">' + LL('Aplicar a todos os visíveis…', 'Apply to all shown…') + '</option>' + stOpts(RESOLVE) + '</select>' +
       '<span id="pendN" class="muted">' + LL('Nenhuma alteração', 'No changes') + '</span><span class="sp"></span><button class="btn" id="pendSave" disabled onclick="resolveAll()">💾 ' + t('save') + '</button></div>'
@@ -579,12 +579,25 @@ function renderPending(d) {
 }
 function pendMark() {
   const rows = window._pend || []; let n = 0;
-  rows.forEach((r, i) => { const s = document.getElementById('ps' + i), c = s && s.closest('.pc'); if (!s) return; if (s.value) n++; if (c) c.classList.toggle('pcsel', !!s.value); const o = document.getElementById('pot' + i); if (o) o.style.display = s.value === '__ot' ? 'grid' : 'none'; });
+  rows.forEach((r, i) => { const s = document.getElementById('ps' + i), c = s && s.closest('.pc'); if (!s) return; if (s.value) n++; if (c) c.classList.toggle('pcsel', !!s.value); const o = document.getElementById('pot' + i); if (o) o.style.display = s.value === '__ot' ? 'grid' : 'none'; if (s.value === '__ot') potVeh(i); });
   const lab = document.getElementById('pendN'), b = document.getElementById('pendSave');
   if (lab) lab.textContent = n ? LL(n + ' alterado(s) — prima Guardar', n + ' changed — press Save') : LL('Nenhuma alteração', 'No changes');
   if (b) { b.disabled = !n; b.textContent = '💾 ' + t('save') + (n ? ' (' + n + ')' : ''); }
 }
 function pendAll(v) { if (!v) return; (window._pend || []).forEach((r, i) => { const s = document.getElementById('ps' + i); if (s) s.value = v; }); document.getElementById('psAll').value = ''; pendMark(); }
+/* vehicle list for the overtime box (Cartrack plates) */
+async function potVeh(i) { const sel = document.getElementById('potv' + i); if (!sel || sel.dataset.ok) return; sel.dataset.ok = 1;
+  try { const m = await otMeta(), V = (m.viaturas || []).slice().sort((a, b) => String(a.reg).localeCompare(b.reg)); sel.innerHTML = '<option value="">' + LL('— sem viatura —', '— no vehicle —') + '</option>' + V.map(v => '<option value="' + esc(v.reg) + '">' + esc(v.reg) + (v.nome && v.nome !== v.reg ? ' · ' + esc(v.nome) : '') + '</option>').join(''); } catch (e) { sel.dataset.ok = ''; } }
+/* GPS must confirm the declared hours when a vehicle is used: no GPS data, or GPS hours shorter than declared → refused */
+function otGpsBad(x) {
+  if (!x || !x.viatura) return '';
+  const g = x.gps;
+  if (!g || g.erro) return LL('o GPS da viatura ' + x.viatura + ' não tem registo para este dia/hora' + (g && g.erro ? ' (' + g.erro + ')' : ''), 'vehicle ' + x.viatura + ' GPS has no record for this day/time' + (g && g.erro ? ' (' + g.erro + ')' : ''));
+  if (g.horas === null || g.horas === undefined) return LL('o GPS não encontra a viatura ' + x.viatura + ' parada no cliente — não confirma as horas', 'GPS does not find vehicle ' + x.viatura + ' stopped at the client — hours not confirmed');
+  const decl = x.horasDecl != null ? Number(x.horasDecl) : Number(x.horas);
+  if (decl - Number(g.horas) > 0.1) return LL('declarou ' + hmin(decl * 60) + ' mas o GPS confirma só ' + hmin(g.horas * 60) + (g.fim ? ' (motor desligado às ' + g.fim + ')' : '') + ' — corrija a hora de fim', 'declared ' + hmin(decl * 60) + ' but GPS confirms only ' + hmin(g.horas * 60) + (g.fim ? ' (engine off at ' + g.fim + ')' : '') + ' — correct the end time');
+  return '';
+}
 async function resolveAll() {
   const rows = window._pend || [], todo = [];
   rows.forEach((r, i) => { const s = document.getElementById('ps' + i); if (s && s.value) todo.push([r, s.value, (document.getElementById('pn' + i) || {}).value || '']); });
@@ -603,7 +616,7 @@ async function resolveAll() {
       try {
         meta = meta || await otMeta();
         const pe = (meta.people || []).find(p => Number(p.id) === Number(r[1])) || { id: r[1], nome: r[2] };
-        const c = await call(otAct(), { id: r[1], dados: { linhas: L, _gps: 1 } }); const bad = (c.linhas || []).find(z => z.err); if (bad) throw new Error(bad.err);
+        const c = await call(otAct(), { id: r[1], dados: { linhas: L, _gps: 1 } }); const bad = (c.linhas || []).find(z => z.err); if (bad) throw new Error(bad.err); const gb = (c.linhas || []).map(otGpsBad).find(Boolean); if (gb) throw new Error(gb);
         await call('resolve', { id: r[1], date: r[0], nome: r[2], st: 'Presente', old: r[6], motivo: (note ? note + ' · ' : '') + LL('Horas extra ', 'Overtime ') + L[0].inicio + '–' + L[0].fim });
         const sub = await call('otOwner', { tipo: 'Horas extra', id: r[1], ref: '', draft: 1, carta: cartaOt(pe, meta, c.linhas, c.total, ''), dados: { linhas: L, notas: '' } });
         LTR_BATCH = (LTR_BATCH || []).concat([sub.n]); ok++;
@@ -3398,7 +3411,7 @@ async function otSubmit() {
     for (const id of ids) {
       const pe = (meta.people || []).find(p => p.id === id) || (PEOPLE_DL || []).find(p => p.id === id) || { id: id, nome: String(id) };
       const r = await call(otAct(), { id: id, dados: { linhas: L, _gps: 1 } });   // final check, with the Cartrack GPS of each vehicle
-      const bad = r.linhas.find(z => z.err); if (bad) throw new Error(pe.nome + ' · ' + fmtD(bad.data) + ': ' + bad.err);
+      const bad = r.linhas.find(z => z.err); if (bad) throw new Error(pe.nome + ' · ' + fmtD(bad.data) + ': ' + bad.err); const gbl = r.linhas.find(z => otGpsBad(z)); if (gbl) throw new Error(pe.nome + ' · ' + fmtD(gbl.data) + ': ' + otGpsBad(gbl));
       const carta = cartaOt(pe, meta, r.linhas, r.total, nx);
       const s = await call(window.ROLE === 'assistant' ? 'aSubmit2' : 'otOwner', { tipo: 'Horas extra', id: id, ref: '', draft: 1, carta: carta, dados: { linhas: L, notas: nx } });
       ns.push(s.n);
