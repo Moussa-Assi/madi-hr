@@ -1820,7 +1820,7 @@ function renderDash3(d) {
       S.dept;
   } else if (DA.tab === 'late') {
     h += sec(LL('Abertura das lojas e armazéns', 'Shop and warehouse opening'), LL('Só os <b>responsáveis de abertura</b> de cada departamento são avaliados pela hora de abertura — nunca os outros trabalhadores. Se nenhum responsável veio, o dia aparece em laranja e quem abriu não é penalizado pela abertura. Passe o rato sobre cada dia para ver a hora.', 'Only each department\'s <b>opening responsibles</b> are judged on opening time — never the other workers. If no responsible came, the day shows in orange and whoever opened is not blamed. Hover each day to see the time.'), openingCards(d, T)) + S.late;
-  } else if (DA.tab === 'abs') h += S.abs + noPunchSec(d) + S.pat;
+  } else if (DA.tab === 'abs') { h += '<div id="arBox" class="card dsec"><span class="muted">' + t('loading') + '</span></div>' + S.abs + noPunchSec(d) + S.pat; setTimeout(absRankLoad, 0); }
   else if (DA.tab === 'ot') h += S.ot;
   else if (DA.tab === 'ppl') h += S.best + S.one;
   else h += S.fer + S.loan;
@@ -1828,6 +1828,56 @@ function renderDash3(d) {
   lcHover();
 }
 
+/* ===== v82 absence ranking (Bradford factor): episodes² × days, justified or not — the habitual short absences rise to the top ===== */
+let AR = { days: 90, dept: '' }, AR_D = null;
+const AR_LV = [['', 'Verde', 'Green', '—'], ['chk', 'Amarelo', 'Yellow', 'Conversa registada'], ['late', 'Laranja', 'Orange', 'Aviso escrito + verificar todos os documentos'], ['bad', 'Vermelho', 'Red', 'Aviso final / processo (faltas injustificadas)']];
+async function absRankLoad() {
+  const box = document.getElementById('arBox'); if (!box) return;
+  try { if (!AR_D || AR_D.days !== AR.days) AR_D = await call('infracoes', { op: 'absRank', days: AR.days }); } catch (e) { box.innerHTML = '<span class="muted">' + esc(e.message || e) + '</span>'; return; }
+  const D = AR_D, deps = [...new Set(D.rows.map(r => r.dept))].sort(), L = D.rows.filter(r => !AR.dept || r.dept === AR.dept);
+  const cnt = [0, 0, 0, 0]; L.forEach(r => cnt[r.nivel]++);
+  box.innerHTML = '<h3>🚦 ' + LL('Ranking de faltas', 'Absence ranking') + ' <small class="muted">' + fmtD(D.from) + ' → ' + fmtD(D.to) + '</small></h3>' +
+    '<p class="muted" style="font-size:13px;margin:0 0 8px">' + LL('Pontos = vezes que faltou × vezes que faltou × dias. Quem falta muitas vezes poucos dias (segunda, sexta, um dia aqui e ali) sobe muito mais do que quem teve uma doença longa. Conta faltas justificadas e injustificadas (não conta férias, licenças longas nem dispensas). Gestão fora.', 'Points = times absent × times absent × days. Someone absent many times for a few days (Monday, Friday, a day here and there) rises much more than someone with one long illness. Justified and unjustified absences both count (not leave, long legal leave or permissions). Management left out.') + '</p>' +
+    '<div class="bar"><select onchange="AR.days=Number(this.value);AR_D=null;absRankLoad()">' + [90, 180, 365].map(n => '<option value="' + n + '"' + (n === AR.days ? ' selected' : '') + '>' + LL('Últimos ', 'Last ') + n + LL(' dias', ' days') + '</option>').join('') + '</select>' +
+      '<select onchange="AR.dept=this.value;absRankLoad()"><option value="">' + LL('Todos os departamentos', 'All departments') + '</option>' + deps.map(x => '<option' + (x === AR.dept ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select>' +
+      [3, 2, 1].map(k => '<span class="st s-' + AR_LV[k][0] + '">' + LL(AR_LV[k][1], AR_LV[k][2]) + ' ' + cnt[k] + '</span>').join(' ') + '</div>' +
+    '<div class="tw"><table><tr><th>' + LL('Pessoa', 'Person') + '</th><th>' + t('dept') + '</th><th class="n">' + LL('Vezes', 'Times') + '</th><th class="n">' + LL('Dias', 'Days') + '</th><th class="n">' + LL('Injust.', 'Unjust.') + '</th><th class="n">' + LL('Justif.', 'Justif.') + '</th><th class="n">' + LL('Seg/Sex', 'Mon/Fri') + '</th><th class="n">' + LL('Pontos', 'Points') + '</th><th>' + LL('Nível · ação', 'Level · action') + '</th><th>' + LL('Documentos', 'Documents') + '</th><th></th></tr>' +
+    L.filter(r => r.nivel >= 1).map(r => '<tr><td class="click" onclick="openPerson(' + r.id + ')"><b>' + esc(r.nome) + '</b> <small class="muted">' + r.id + '</small><div class="muted" style="font-size:11.5px">' + r.eps.map(e => fmtD(e.de).slice(0, 5) + (e.dias > 1 ? '+' + (e.dias - 1) : '') + (e.jus === 1 ? '' : e.jus ? '◐' : '✗')).join(' · ') + '</div></td><td>' + esc(r.dept) + '</td><td class="n"><b>' + r.ep + '</b></td><td class="n">' + r.dias + '</td><td class="n">' + (r.unj ? '<b class="cbad">' + r.unj + '</b>' : '0') + '</td><td class="n">' + r.jus + '</td><td class="n">' + (r.segsex >= 2 ? '<b class="clate">' + r.segsex + '</b>' : r.segsex) + '</td><td class="n"><b>' + r.score + '</b></td>' +
+      '<td><span class="st s-' + AR_LV[r.nivel][0] + '">' + LL(AR_LV[r.nivel][1], AR_LV[r.nivel][2]) + '</span> <small>' + esc(AR_LV[r.nivel][3]) + '</small></td>' +
+      '<td style="font-size:11.5px">' + (r.docFlags.length ? '<span class="cbad">⚠ ' + r.docFlags.map(esc).join('<br>⚠ ') + '</span>' : (r.docs ? '<span class="muted">' + r.docs + ' ' + LL('sem alertas', 'no flags') + '</span>' : '')) + '</td>' +
+      '<td style="white-space:nowrap"><button class="btn sec sm" onclick="arPrint(' + r.id + ')">📄 ' + LL('Aviso', 'Notice') + '</button>' + (r.unj >= 2 && r.nivel >= 2 ? ' <button class="btn sec sm" onclick="arInf(' + r.id + ')">⚖ ' + LL('Infração', 'Infraction') + '</button>' : '') + '</td></tr>').join('') + '</table></div>' +
+    (L.some(r => r.nivel >= 1) ? '' : '<p class="muted">' + LL('Ninguém acima do verde neste período.', 'Nobody above green in this period.') + '</p>') +
+    '<p class="muted" style="font-size:12px">✗ ' + LL('injustificada', 'unjustified') + ' · ◐ ' + LL('em parte', 'partly') + ' · ' + LL('sem marca = justificada', 'no mark = justified') + ' · ' + LL('Níveis: amarelo ≥ 50 pontos, laranja ≥ 125, vermelho ≥ 400.', 'Levels: yellow ≥ 50 points, orange ≥ 125, red ≥ 400.') + '</p>';
+}
+/* formal attendance notice: lists every absence, says future documents will be checked with the issuer, false documents = disciplinary */
+function arPrint(id) {
+  const r = (AR_D.rows || []).find(z => z.id === id); if (!r) return;
+  const pe = (CACHE.people || []).find(p => Number(p.id) === id) || {}, sx = pe.sexo, o = sx === 'F' ? 'a' : 'o', Tr = sx === 'F' ? 'A trabalhadora' : 'O trabalhador';
+  const lg = coCode(pe.ent) && LOGO[coCode(pe.ent)];
+  let box = document.getElementById('ltr'); if (!box) { box = document.createElement('div'); box.id = 'ltr'; document.body.appendChild(box); }
+  box.innerHTML = '<div class="ndoc"><div class="ndh">' + (lg ? '<img src="' + lg + '" alt="">' : '') + '<div><b>' + esc(pe.ent || '') + '</b><br>' + esc(pe.dept || '') + '</div><div class="ndr">' + fmtD(todayStr()) + '</div></div>' +
+    '<h2>AVISO SOBRE ASSIDUIDADE</h2><p><b>Para:</b> ' + esc(r.nome) + ', n.º ' + r.id + ', ' + esc(r.dept) + '</p>' +
+    '<p>Entre ' + fmtD(AR_D.from) + ' e ' + fmtD(AR_D.to) + ' ' + (sx === 'F' ? 'a trabalhadora' : 'o trabalhador') + ' faltou ao trabalho <b>' + r.ep + ' vez(es)</b>, num total de <b>' + r.dias + ' dia(s)</b> (' + r.unj + ' injustificado(s), ' + r.jus + ' justificado(s)):</p>' +
+    '<table class="ndt"><tr><th>De</th><th>Até</th><th>Dias</th><th>Situação</th></tr>' + r.eps.map(e => '<tr><td>' + fmtD(e.de) + '</td><td>' + fmtD(e.ate) + '</td><td>' + e.dias + '</td><td>' + (e.jus === 1 ? 'Justificada' : e.jus ? 'Em parte justificada' : 'Injustificada') + '</td></tr>').join('') + '</table>' +
+    '<p>Este número de faltas prejudica o funcionamento do departamento. A partir desta data:</p><ol>' +
+    '<li>Todos os documentos de justificação apresentados serão <b>confirmados junto da entidade que os emitiu</b> (hospital, centro de saúde ou outra).</li>' +
+    '<li>Só será aceite o <b>documento original</b>, entregue no prazo fixado pela empresa.</li>' +
+    '<li>A apresentação de documento falso, alterado ou que não corresponda à realidade constitui <b>infração disciplinar grave</b>, nos termos da Lei do Trabalho (Lei n.º 13/2023).</li>' +
+    '<li>As faltas injustificadas são descontadas no salário e podem dar lugar a procedimento disciplinar.</li></ol>' +
+    '<p>' + Tr + ' declara ter tomado conhecimento deste aviso.</p>' +
+    '<div class="nds"><div>Pela empresa<br><br>______________________________<br>Recursos Humanos</div><div>' + Tr + '<br><br>______________________________<br>' + esc(r.nome) + '<br>Data: ____/____/________</div></div></div>';
+  printWith('ltrm', null, 'Aviso assiduidade ' + r.nome);
+}
+async function arInf(id) {
+  const r = (AR_D.rows || []).find(z => z.id === id); if (!r) return;
+  const un = r.eps.filter(e => e.jus !== 1);
+  if (!confirm(LL('Abrir infração por faltas injustificadas de ', 'Open an infraction for unjustified absences of ') + r.nome + '?')) return;
+  try {
+    const x = await call('infracoes', { op: 'save', x: { emp_id: id, data: un.length ? un[un.length - 1].ate : todayStr(), tipo: 'Faltas injustificadas',
+      factos: 'Entre ' + fmtD(AR_D.from) + ' e ' + fmtD(AR_D.to) + ' ' + (((CACHE.people || []).find(p => Number(p.id) === id) || {}).sexo === 'F' ? 'a trabalhadora' : 'o trabalhador') + ' faltou sem justificação ' + r.unj + ' dia(s): ' + un.map(e => fmtD(e.de) + (e.dias > 1 ? ' a ' + fmtD(e.ate) : '')).join(', ') + '. No total faltou ' + r.ep + ' vez(es) / ' + r.dias + ' dia(s) no período, conforme registo biométrico de assiduidade.' } });
+    INF = await call('infracoes'); infPrint(x.id, 'nota'); toast(LL('Infração aberta', 'Infraction opened'));
+  } catch (e) { toast(t('error') + ': ' + (e.message || e)); }
+}
 function noPunchSec(d) {
   /* v72: working days with no punch at all, per person (managers excluded — they never get a line on days without a punch) */
   const L = (d.people || []).filter(x => x.noPunch).sort((a, b) => b.noPunch - a.noPunch);
