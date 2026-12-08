@@ -589,8 +589,28 @@ function pendAll(v) { if (!v) return; (window._pend || []).forEach((r, i) => { c
 async function potVeh(i) { const sel = document.getElementById('potv' + i); if (!sel || sel.dataset.ok) return; sel.dataset.ok = 1;
   try { const m = await otMeta(), dp = ((window._pend || [])[i] || [])[3] || '', same = v => v.dept === dp; const live = (m.viaturas || []).filter(v => !VEH_HIDE.includes(v.dept)); let V = live.filter(same); if (!V.length) V = live; V = V.slice().sort((a, b) => String(a.reg).localeCompare(b.reg)); sel.innerHTML = '<option value="">' + LL('— sem viatura —', '— no vehicle —') + '</option>' + V.map(v => '<option value="' + esc(v.reg) + '">' + esc(v.reg) + (v.nome && v.nome !== v.reg ? ' · ' + esc(v.nome) : '') + '</option>').join(''); } catch (e) { sel.dataset.ok = ''; } }
 /* GPS must confirm the declared hours when a vehicle is used: no GPS data, or GPS hours shorter than declared → refused */
+function otDvTxt(d, pt) { const L2 = (a, b) => pt || LANG === 'pt' ? a : b; return (d.paragens || []).map(p => L2('parou ', 'stopped ') + p.min + ' min (' + p.de + '–' + p.ate + ')').concat([L2('levou ', 'took ') + d.minReal + ' min (' + L2('normal ', 'normal ') + d.minPrevisto + ' min)', (d.kmReal ? d.kmReal + ' km (' + L2('direto', 'direct') + ' ≈ ' + d.kmDireto + ' km)' : '')]).filter(Boolean).join(', '); }
+/* a detour on the way back is not refused: the hours are already cut to the normal return time, and the app asks whether to open an infraction */
+async function otDetourAsk(items) {
+  if (!items.length) return;
+  const html = items.map(o => '<li><b>' + esc(o.nome) + '</b> · ' + fmtD(o.x.data) + ' · ' + esc(o.x.viatura) + ': ' + LL('saiu do cliente às ', 'left the client at ') + o.x.gps.desvio.saida + ', ' + LL('chegou às ', 'arrived at ') + o.x.gps.desvio.chegada + ' — ' + esc(otDvTxt(o.x.gps.desvio)) + '. ' + LL('Pago só até às ', 'Paid only until ') + '<b>' + o.x.gps.desvio.fimPago + '</b>.' +
+    (o.x.gps.desvio.paragens || []).map(p => p.la ? ' <a target="_blank" rel="noopener" href="https://maps.google.com/?q=' + p.la + ',' + p.lo + '">📍 ' + p.de + '</a>' : '').join('') + '</li>').join('');
+  return new Promise(res => {
+    window._dvRes = async yes => { closeModal(); if (yes) { try {
+        const ids = [];
+        for (const o of items) { const d = o.x.gps.desvio;
+          const r = await call('infracoes', { op: 'save', x: { emp_id: o.id, data: o.x.data, tipo: 'Uso da viatura para fins pessoais', viatura: o.x.viatura,
+            factos: 'No dia ' + o.x.data.split('-').reverse().join('/') + ', após serviço de horas extra em ' + (o.x.onde || '—') + ', a viatura ' + o.x.viatura + ' saiu do cliente às ' + d.saida + ' e só chegou à empresa às ' + d.chegada + ' (' + d.minReal + ' min, quando o regresso normal leva cerca de ' + d.minPrevisto + ' min)' + ((d.paragens || []).length ? ', tendo parado ' + d.paragens.map(p => p.min + ' min entre as ' + p.de + ' e as ' + p.ate).join(' e ') + ' fora do serviço' : '') + ', conforme registo GPS (Cartrack). As horas extra foram contadas apenas até às ' + d.fimPago + '.' } });
+          ids.push(r.id); }
+        INF = await call('infracoes'); ids.forEach((id, k) => setTimeout(() => infPrint(id, 'nota'), k * 1500)); toast(LL('Infração aberta', 'Infraction opened'));
+      } catch (e) { toast(t('error') + ': ' + (e.message || e)); } } res(); };
+    modal('⚠ ' + LL('Regresso não direto (GPS)', 'Return not direct (GPS)'), '', '<div style="padding:14px"><ul style="margin:0 0 10px;padding-left:18px">' + html + '</ul><p>' + LL('As horas extra já foram cortadas ao tempo normal de regresso. Quer abrir uma infração e imprimir a nota de culpa para o trabalhador?', 'Overtime was already cut to the normal return time. Do you want to open an infraction and print the nota de culpa for the worker?') + '</p></div>' +
+      '<div class="act"><button class="btn sec" onclick="_dvRes(false)">' + LL('Não, só registar', 'No, just record it') + '</button><button class="btn" onclick="_dvRes(true)">' + LL('Sim, abrir infração e imprimir', 'Yes, open infraction and print') + '</button></div>');
+  });
+}
 function otGpsBad(x) {
   if (!x || !x.viatura) return '';
+  if (x.gps && x.gps.desvio) return '';
   const g = x.gps;
   if (!g || g.erro) return LL('o GPS da viatura ' + x.viatura + ' não tem registo para este dia/hora' + (g && g.erro ? ' (' + g.erro + ')' : ''), 'vehicle ' + x.viatura + ' GPS has no record for this day/time' + (g && g.erro ? ' (' + g.erro + ')' : ''));
   if (g.horas === null || g.horas === undefined) return LL('o GPS não encontra a viatura ' + x.viatura + ' parada no cliente — não confirma as horas', 'GPS does not find vehicle ' + x.viatura + ' stopped at the client — hours not confirmed');
@@ -608,7 +628,7 @@ async function resolveAll() {
   for (const [r, st] of todo) { if (st !== '__ot') continue; const i = rows.indexOf(r);
     if (!val('poti' + i) || !val('potf' + i) || !val('potw' + i).trim() || !val('potm' + i).trim()) { const o = document.getElementById('pot' + i); if (o) o.scrollIntoView({ block: 'center' }); return toast(r[2] + ' · ' + fmtD(r[0]) + ': ' + LL('preencha início, fim, onde e porquê das horas extra', 'fill in start, end, where and why of the overtime')); }
   }
-  b.disabled = true; let meta = null; const done = [];
+  b.disabled = true; let meta = null; const done = [], DVR = [];
   for (const [r, st, note] of todo) {
     lab.textContent = LL('A guardar ', 'Saving ') + (ok + fail.length + 1) + ' / ' + todo.length + '…';
     if (st === '__ot') {
@@ -619,6 +639,7 @@ async function resolveAll() {
         const c = await call(otAct(), { id: r[1], dados: { linhas: L, _gps: 1 } }); const bad = (c.linhas || []).find(z => z.err); if (bad) throw new Error(bad.err); const gb = (c.linhas || []).map(otGpsBad).find(Boolean); if (gb) throw new Error(gb);
         await call('resolve', { id: r[1], date: r[0], nome: r[2], st: 'Presente', old: r[6], motivo: (note ? note + ' · ' : '') + LL('Horas extra ', 'Overtime ') + L[0].inicio + '–' + L[0].fim });
         const sub = await call('otOwner', { tipo: 'Horas extra', id: r[1], ref: '', draft: 1, carta: cartaOt(pe, meta, c.linhas, c.total, ''), dados: { linhas: L, notas: '' } });
+        (c.linhas || []).filter(z => z.gps && z.gps.desvio).forEach(z => DVR.push({ id: r[1], nome: r[2], x: z }));
         LTR_BATCH = (LTR_BATCH || []).concat([sub.n]); ok++; done.push(i);
       } catch (e) { fail.push(r[2] + ' ' + fmtD(r[0]) + ': ' + (e.message || e)); }
       continue;
@@ -627,7 +648,7 @@ async function resolveAll() {
     catch (e) { fail.push(r[2] + ' ' + fmtD(r[0]) + ': ' + (e.message || e)); }
   }
   invalidate();
-  if (!fail.length) { toast(LL(ok + ' guardados', ok + ' saved')); return renderPending(await need('month')); }
+  if (!fail.length) { toast(LL(ok + ' guardados', ok + ' saved')); await renderPending(await need('month')); return otDetourAsk(DVR); }
   /* something failed: keep what was typed, take away only the cards that were saved, show the full reason */
   done.forEach(i => { const s = document.getElementById('ps' + i), c = s && s.closest('.pc'); if (s) s.value = ''; if (c) c.remove(); });
   pendMark();
@@ -3408,7 +3429,7 @@ async function otSubmit() {
     if (!otVehOk(x.viatura)) return toast(LL('Dia ' + (i + 1) + ': matrícula desconhecida — escolha da lista', 'Day ' + (i + 1) + ': unknown plate — choose from the list')); }
   const dup = L.map(x => x.data + x.inicio).find((k, i, a) => a.indexOf(k) !== i); if (dup) return toast(LL('Há dois dias iguais (mesma data e hora)', 'Two identical days (same date and time)'));
   const btn = document.getElementById('af_b'); btn.disabled = true; btn.textContent = t('sending');
-  const ns = [];
+  const ns = [], DV = [];
   try {
     const meta = await otMeta();
     for (const id of ids) {
@@ -3416,12 +3437,13 @@ async function otSubmit() {
       const r = await call(otAct(), { id: id, dados: { linhas: L, _gps: 1 } });   // final check, with the Cartrack GPS of each vehicle
       const bad = r.linhas.find(z => z.err); if (bad) throw new Error(pe.nome + ' · ' + fmtD(bad.data) + ': ' + bad.err); const gbl = r.linhas.find(z => otGpsBad(z)); if (gbl) throw new Error(pe.nome + ' · ' + fmtD(gbl.data) + ': ' + otGpsBad(gbl));
       const carta = cartaOt(pe, meta, r.linhas, r.total, nx);
+      r.linhas.filter(z => z.gps && z.gps.desvio).forEach(z => DV.push({ id: id, nome: pe.nome, x: z }));
       const s = await call(window.ROLE === 'assistant' ? 'aSubmit2' : 'otOwner', { tipo: 'Horas extra', id: id, ref: '', draft: 1, carta: carta, dados: { linhas: L, notas: nx } });
       ns.push(s.n);
     }
     toast('✓ ' + ns.length + ' ' + LL('carta(s) criada(s)', 'letter(s) created') + ' · Nº ' + ns.join(', '));
     OT_SEL = []; LTR_NEW = ns[0]; LTR_BATCH = ns.slice();
-    if (window.ROLE !== 'assistant') { invalidate(); return renderOtOwner(); }
+    if (window.ROLE !== 'assistant') { invalidate(); await renderOtOwner(); return otDetourAsk(DV); }
     AF = { tipo: AF.tipo, days: [] }; AV = 'mine'; render();
   } catch (e) { toast(t('error') + ': ' + (e.message || e) + (ns.length ? ' · ' + LL('já criadas: Nº ', 'already created: Nº ') + ns.join(', ') : '')); btn.disabled = false; btn.textContent = '🖨 ' + LL('Gerar carta para assinar', 'Generate letter to sign'); }
 }
@@ -3437,7 +3459,7 @@ function otGpsLtr(x) {
   if (g.erro) return 'GPS: indisponível (' + esc(g.erro) + ') — a confirmar';
   if (!g.saida) return '⚠ GPS: sem paragem em cliente depois das ' + esc(x.inicio) + (g.fim ? ' · motor desligado às ' + esc(g.fim) + (g.fimZona ? ' (' + esc(g.fimZona) + ')' : '') : '') + ' — a confirmar pela direção';
   const ct = otCliTxt(g.clientes, 1);
-  return (ct ? ct + '<br>' : '') + 'GPS: saiu do cliente às <b>' + esc(g.saida) + '</b> · ' + (g.voltou ? 'chegou à empresa às <b>' + esc(g.chegada) + '</b>' : '<b>NÃO voltou à empresa — INFRAÇÃO</b>' + (g.fim ? ' (motor desligado às ' + esc(g.fim) + (g.fimZona ? ', ' + esc(g.fimZona) : '') + ')' : '') + ' → conta só até à saída do cliente') + decl;
+  return (ct ? ct + '<br>' : '') + 'GPS: saiu do cliente às <b>' + esc(g.saida) + '</b> · ' + (g.voltou ? 'chegou à empresa às <b>' + esc(g.chegada) + '</b>' + (g.desvio ? '<br><b>⚠ Regresso não direto</b>: ' + otDvTxt(g.desvio, 1) + ' → conta só até às <b>' + esc(g.desvio.fimPago) + '</b> (tempo normal de regresso)' : '') : '<b>NÃO voltou à empresa — INFRAÇÃO</b>' + (g.fim ? ' (motor desligado às ' + esc(g.fim) + (g.fimZona ? ', ' + esc(g.fimZona) : '') + ')' : '') + ' → conta só até à saída do cliente') + decl;
 }
 /* payslip-size card (90 mm wide), several per A4 sheet */
 function otLtrHtml(c, n, qr) {
