@@ -587,7 +587,7 @@ function pendMark() {
 function pendAll(v) { if (!v) return; (window._pend || []).forEach((r, i) => { const s = document.getElementById('ps' + i); if (s) s.value = v; }); document.getElementById('psAll').value = ''; pendMark(); }
 /* vehicle list for the overtime box (Cartrack plates) */
 async function potVeh(i) { const sel = document.getElementById('potv' + i); if (!sel || sel.dataset.ok) return; sel.dataset.ok = 1;
-  try { const m = await otMeta(), dp = ((window._pend || [])[i] || [])[3] || '', same = v => v.dept === dp; let V = (m.viaturas || []).filter(same); if (!V.length) V = m.viaturas || []; V = V.slice().sort((a, b) => String(a.reg).localeCompare(b.reg)); sel.innerHTML = '<option value="">' + LL('— sem viatura —', '— no vehicle —') + '</option>' + V.map(v => '<option value="' + esc(v.reg) + '">' + esc(v.reg) + (v.nome && v.nome !== v.reg ? ' · ' + esc(v.nome) : '') + '</option>').join(''); } catch (e) { sel.dataset.ok = ''; } }
+  try { const m = await otMeta(), dp = ((window._pend || [])[i] || [])[3] || '', same = v => v.dept === dp; const live = (m.viaturas || []).filter(v => v.dept !== VEH_OUT); let V = live.filter(same); if (!V.length) V = live; V = V.slice().sort((a, b) => String(a.reg).localeCompare(b.reg)); sel.innerHTML = '<option value="">' + LL('— sem viatura —', '— no vehicle —') + '</option>' + V.map(v => '<option value="' + esc(v.reg) + '">' + esc(v.reg) + (v.nome && v.nome !== v.reg ? ' · ' + esc(v.nome) : '') + '</option>').join(''); } catch (e) { sel.dataset.ok = ''; } }
 /* GPS must confirm the declared hours when a vehicle is used: no GPS data, or GPS hours shorter than declared → refused */
 function otGpsBad(x) {
   if (!x || !x.viatura) return '';
@@ -3282,7 +3282,7 @@ const OT_TP = () => [['depois', LL('Depois do horário', 'After hours')], ['ante
 const OT_TPS = { depois: '', antes: 'antes', intervalo: 'interv.', folga: 'folga' };
 function otYest() { const y = new Date(Date.now() - 864e5); return y.getFullYear() + '-' + String(y.getMonth() + 1).padStart(2, '0') + '-' + String(y.getDate()).padStart(2, '0'); }
 function otFields(meta) {
-  OT_SEL = []; OT_VEH = meta.viaturas || []; OT_META = meta; OT_CALC = {};
+  OT_SEL = []; OT_VEH = (meta.viaturas || []).filter(v => v.dept !== VEH_OUT); OT_META = meta; OT_CALC = {};
   OT_L = [{ data: otYest(), inicio: '', fim: '', tipo: 'depois', onde: '', motivo: '', viatura: '' }];
   setTimeout(() => { otDrawL(); otPlaces(); const s = document.getElementById('ot_p'); if (s) s.addEventListener('change', () => { if (s.value) otAdd(); }); }, 0);
   return '<div class="full muted">' + LL('O livro de horas extra é substituído por esta carta: escolha a pessoa, junte uma linha por dia (pode juntar vários dias na mesma carta), gere a carta, imprima, assine e envie a foto. O Moussa aprova e o valor vai sozinho para os salários.', 'The overtime book is replaced by this letter: choose the person, add one line per day (several days can go on the same letter), generate the letter, print, sign and send the photo. Moussa approves and it goes to payroll by itself.') + '</div>' +
@@ -3807,6 +3807,7 @@ async function ctTestN(n) {
     ctTest();
   } catch (e) { o.innerHTML = '<span class="st s-bad">' + esc(e.message || e) + '</span>'; }
 }
+const VEH_OUT = 'Fora de uso (vendida / abatida)';   /* vehicles sold or no longer in use: kept for history, never offered for overtime */
 async function ctSaveDept() {
   const map = {}; document.querySelectorAll('.ct_d').forEach(e => { map[e.dataset.reg] = e.value; });
   try { await call('cartrack', { op: 'setDept', map: map }); toast(t('saved')); } catch (e) { toast(t('error') + ': ' + (e.message || e)); }
@@ -3818,7 +3819,7 @@ async function ctTest() {
     window._ctv = r;
     o.innerHTML = '<div class="bar"><span class="st s-ok">✓ ' + LL('Ligado — ' + r.vehicles.length + ' viatura(s)', 'Connected — ' + r.vehicles.length + ' vehicle(s)') + '</span><span class="muted">' + LL('Escolha o departamento de cada viatura: o responsável de cada departamento só vê as viaturas dele.', 'Choose each vehicle\'s department: each department responsible only sees their own vehicles.') + '</span><span class="sp"></span><button class="btn" onclick="ctSaveDept()">' + t('save') + '</button></div>' +
       '<table class="tab"><tr><th>' + LL('Matrícula', 'Plate') + '</th><th>' + LL('Nome na Cartrack', 'Name in Cartrack') + '</th><th>' + t('dept') + '</th></tr>' +
-      r.vehicles.map((v, i) => '<tr><td><b>' + esc(v.reg) + '</b></td><td>' + esc(v.nome) + '</td><td><select class="ct_d" data-reg="' + esc(v.reg) + '"><option value="">— ' + LL('sem departamento (só você)', 'no department (only you)') + ' —</option>' + r.depts.map(d => '<option' + (d === v.dept ? ' selected' : '') + '>' + esc(d) + '</option>').join('') + '</select></td></tr>').join('') + '</table>';
+      r.vehicles.map((v, i) => '<tr><td><b>' + esc(v.reg) + '</b></td><td>' + esc(v.nome) + '</td><td><select class="ct_d" data-reg="' + esc(v.reg) + '"><option value="">— ' + LL('sem departamento (só você)', 'no department (only you)') + ' —</option>' + r.depts.concat(r.depts.includes(VEH_OUT) ? [] : [VEH_OUT]).map(d => '<option' + (d === v.dept ? ' selected' : '') + '>' + esc(d) + '</option>').join('') + '</select></td></tr>').join('') + '</table>';
   } catch (e) { o.innerHTML = '<div class="err">' + esc(e.message || e) + '</div>'; }
 }
 async function tgAct(act, p) {
