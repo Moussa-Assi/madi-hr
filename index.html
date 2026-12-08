@@ -602,13 +602,13 @@ async function resolveAll() {
   const rows = window._pend || [], todo = [];
   rows.forEach((r, i) => { const s = document.getElementById('ps' + i); if (s && s.value) todo.push([r, s.value, (document.getElementById('pn' + i) || {}).value || '']); });
   if (!todo.length) return;
-  const b = document.getElementById('pendSave'), lab = document.getElementById('pendN'); b.disabled = true;
+  const b = document.getElementById('pendSave'), lab = document.getElementById('pendN');
   let ok = 0; const fail = [];
   /* overtime rows: every detail must be filled before anything is saved */
   for (const [r, st] of todo) { if (st !== '__ot') continue; const i = rows.indexOf(r);
     if (!val('poti' + i) || !val('potf' + i) || !val('potw' + i).trim() || !val('potm' + i).trim()) { const o = document.getElementById('pot' + i); if (o) o.scrollIntoView({ block: 'center' }); return toast(r[2] + ' · ' + fmtD(r[0]) + ': ' + LL('preencha início, fim, onde e porquê das horas extra', 'fill in start, end, where and why of the overtime')); }
-    if (!otVehOk(val('potv' + i))) return toast(r[2] + ': ' + LL('matrícula desconhecida', 'unknown plate')); }
-  let meta = null;
+  }
+  b.disabled = true; let meta = null; const done = [];
   for (const [r, st, note] of todo) {
     lab.textContent = LL('A guardar ', 'Saving ') + (ok + fail.length + 1) + ' / ' + todo.length + '…';
     if (st === '__ot') {
@@ -619,16 +619,19 @@ async function resolveAll() {
         const c = await call(otAct(), { id: r[1], dados: { linhas: L, _gps: 1 } }); const bad = (c.linhas || []).find(z => z.err); if (bad) throw new Error(bad.err); const gb = (c.linhas || []).map(otGpsBad).find(Boolean); if (gb) throw new Error(gb);
         await call('resolve', { id: r[1], date: r[0], nome: r[2], st: 'Presente', old: r[6], motivo: (note ? note + ' · ' : '') + LL('Horas extra ', 'Overtime ') + L[0].inicio + '–' + L[0].fim });
         const sub = await call('otOwner', { tipo: 'Horas extra', id: r[1], ref: '', draft: 1, carta: cartaOt(pe, meta, c.linhas, c.total, ''), dados: { linhas: L, notas: '' } });
-        LTR_BATCH = (LTR_BATCH || []).concat([sub.n]); ok++;
+        LTR_BATCH = (LTR_BATCH || []).concat([sub.n]); ok++; done.push(i);
       } catch (e) { fail.push(r[2] + ' ' + fmtD(r[0]) + ': ' + (e.message || e)); }
       continue;
     }
-    try { await call('resolve', { id: r[1], date: r[0], nome: r[2], st: st, old: r[6], motivo: note }); ok++; }
+    try { await call('resolve', { id: r[1], date: r[0], nome: r[2], st: st, old: r[6], motivo: note }); ok++; done.push(rows.indexOf(r)); }
     catch (e) { fail.push(r[2] + ' ' + fmtD(r[0]) + ': ' + (e.message || e)); }
   }
   invalidate();
-  toast(fail.length ? LL(ok + ' guardados, ' + fail.length + ' com erro', ok + ' saved, ' + fail.length + ' failed') + ' — ' + fail[0] : LL(ok + ' guardados', ok + ' saved'));
-  renderPending(await need('month'));
+  if (!fail.length) { toast(LL(ok + ' guardados', ok + ' saved')); return renderPending(await need('month')); }
+  /* something failed: keep what was typed, take away only the cards that were saved, show the full reason */
+  done.forEach(i => { const s = document.getElementById('ps' + i), c = s && s.closest('.pc'); if (s) s.value = ''; if (c) c.remove(); });
+  pendMark();
+  modal(LL('Não guardado', 'Not saved'), '', '<div style="padding:14px">' + (ok ? '<p>✓ ' + LL(ok + ' guardado(s).', ok + ' saved.') + '</p>' : '') + '<p><b>' + LL('Com erro (corrija e prima Guardar outra vez):', 'Failed (correct and press Save again):') + '</b></p><ul>' + fail.map(f => '<li>' + esc(f) + '</li>').join('') + '</ul></div><div class="act"><button class="btn" onclick="closeModal()">OK</button></div>');
 }
 async function resolvePending(i) {
   const r = window._pend[i], st = document.getElementById('ps' + i).value;
