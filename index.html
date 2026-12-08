@@ -2956,18 +2956,26 @@ async function avDel(rid, id) { if (!confirm(LL('Apagar esta avaliação?', 'Del
    Rules: two people of the same section never off at the same time (unless the section is allowed more), everything finished by 30/09. */
 let FP = null;
 function fpCfg() { return Object.assign({ inicio: '2027-01-04', fim: '2027-09-30', max: {}, itens: {} }, FP || {}); }
-function fpPeople() { return (CACHE.people || []).filter(p => p.estado !== 'Inativo' && !(Number(p.id) >= 900 && Number(p.id) < 950)); }
+function fpPeople() { return (CACHE.people || []).filter(p => p.estado !== 'Inativo' && !(Number(p.id) >= 900 && Number(p.id) < 950) && !FP_OUT.includes(Number(p.id)) && !(p.dept === 'Promotoras' && /k\s*import/i.test(String(p.ent || '')))); }
 /* a leave of n days that starts on d ends after n non-holiday calendar days (Sundays count, holidays do not — the app's own férias rule) */
 function fpEnd(d, n, H) { let c = 0, x = d; while (true) { if (!H[x]) c++; if (c >= n) return x; x = ymdAdd(x, 1); } }
 function fpMonday(d) { const x = new Date(d + 'T12:00:00'); const w = x.getDay(); if (w !== 1) x.setDate(x.getDate() + ((8 - w) % 7)); return x.toISOString().slice(0, 10); }
 /* teams = people who do the same job; two people of the same team are never off together (Moussa's rule, 8 Dec 2026).
    Office teams as Moussa gave them; anyone not listed falls back to "department · function". A person may be in more than one team. */
-const FP_TEAMS = { 122: ['Office · Caixa', 'Office · Gestão'], 123: ['Office · Caixa'], 2: ['Office · Gestão'], 3: ['Office · Gestão'],
-  106: ['Office · Faturação'], 118: ['Office · Faturação'], 112: ['Office · Faturação'], 128: ['Office · Faturação'],
-  114: ['Office · Vendas Xipamanine'], 102: ['Office · Vendas Xipamanine'], 113: ['Office · Vendas Zimpeto'], 103: ['Office · Vendas Zimpeto'],
-  111: ['Office · Supermercados CPCM'], 116: ['Office · Supermercados CPCM'], 101: ['Office · Supermercados CPCM'], 121: ['Office · Supermercados K Import'], 125: ['Office · Supermercados K Import'],
-  119: ['Office · RH'], 110: ['Office · RH'], 109: ['Office · RH'], 115: ['Office · Doméstica'], 105: ['Office · Marketing e Dados'], 120: ['Office · Marketing e Dados'], 108: ['Office · Marketing e Dados'], 107: ['Office · Marketing e Dados'] };
-function fpTeams(p, cfg) { const e = (cfg.equipas || {})[p.id]; if (e && e.length) return e; if (FP_TEAMS[p.id]) return FP_TEAMS[p.id]; const f = String(p.func || '').split(/\s+[—-]\s+/)[0].trim(); return [p.dept + (f ? ' · ' + f : '')]; }
+const FP_TEAMS = (() => { const T = {}, add = (n, ids) => ids.forEach(id => (T[id] = T[id] || []).push(n));
+  add('Office · Caixa', [122, 123]); add('Office · Gestão', [2, 122, 3]); add('Office · Faturação', [106, 118, 112, 128]);
+  add('Office · Vendas Xipamanine', [114, 102]); add('Office · Vendas Zimpeto', [113, 103, 126, 326]); add('Office · Supermercados CPCM', [111, 116, 101]);
+  add('Office · Supermercados K Import', [121, 125]); add('Office · RH', [119, 110, 109]); add('Office · Doméstica', [115]); add('Office · Marketing e Dados', [105, 120, 108, 107]);
+  add('Office · Aly Sabra + Stelio', [3, 117]); add('Office · Raquel + Antonio', [116, 127]);
+  add('Office · Motoristas (Wilson cobre)', [129, 117, 127, 126, 326]);
+  add('Loja · Caixa retalho', [209, 210]); add('Loja · Retalho', [203, 205, 208]); add('Loja · Atacado', [201, 202, 212]); add('Loja · Carga atacado', [200, 204]);
+  add('Armazém · Xipamanine', [315, 310, 320]); add('Armazém · Motoristas', [318, 304, 301, 300]); add('Armazém · Gestão', [1, 23]);
+  return T; })();
+const FP_ONE = ['Nampula', 'Beira', 'Promotoras'];   /* one team per department */
+const FP_OUT = [213];                                  /* left the company (Stela) — not planned */
+function fpTeams(p, cfg) { const e = (cfg.equipas || {})[p.id]; if (e && e.length) return e; if (FP_TEAMS[p.id]) return FP_TEAMS[p.id];
+  if (FP_ONE.includes(p.dept)) return [p.dept]; if (p.dept === 'Armazém') return ['Armazém · Preparação'];
+  const f = String(p.func || '').split(/\s+[—-]\s+/)[0].trim(); return [p.dept + (f ? ' · ' + f : '')]; }
 /* only the 2027 entitlement is planned (12 days in the 1st year, 30 after); 2026 balances are settled separately */
 function fpDays(p, bal, cfg) {
   const it = cfg.itens[p.id] || {}; if (it.dias !== undefined && it.dias !== '') return Number(it.dias) || 0;
@@ -2976,11 +2984,15 @@ function fpDays(p, bal, cfg) {
 }
 function fpBuild(bal, H) {
   const cfg = fpCfg(), P = fpPeople(), out = {}, busy = {};
+  const span = (new Date(cfg.fim) - new Date(cfg.inicio)) / 864e5 + 1, need = {};
+  P.forEach(p => fpTeams(p, cfg).forEach(t => need[t] = (need[t] || 0) + fpDays(p, bal, cfg)));
+  const mx = t => Number(cfg.max[t]) || Math.max(1, Math.ceil((need[t] || 0) * 1.1 / span));   /* not set by hand → the minimum that fits by the end date */
+  window._fpMx = mx;
   const ppl = P.slice().sort((a, b) => (cfg.itens[b.id] && cfg.itens[b.id].de ? 1 : 0) - (cfg.itens[a.id] && cfg.itens[a.id].de ? 1 : 0) || String(a.dept).localeCompare(b.dept) || Number(a.id) - Number(b.id));
   ppl.forEach(p => {
     const n = fpDays(p, bal, cfg), it = cfg.itens[p.id] || {}, T = fpTeams(p, cfg);
     if (!n) { out[p.id] = { p: p, dias: 0, teams: T }; return; }
-    const fits = (de, ate) => T.every(t => (busy[t] || []).filter(b => !(ate < b.de || de > b.ate)).length < (Number(cfg.max[t]) || 1));
+    const fits = (de, ate) => T.every(t => (busy[t] || []).filter(b => !(ate < b.de || de > b.ate)).length < mx(t));
     let de = it.de || fpMonday(cfg.inicio), ate = fpEnd(de, n, H), man = !!it.de;
     if (!man) { let tries = 0; while (!fits(de, ate) && tries < 400) { de = ymdAdd(de, 7); ate = fpEnd(de, n, H); tries++; } }
     const ch = man && !fits(de, ate); T.forEach(t => (busy[t] = busy[t] || []).push({ de: de, ate: ate }));
@@ -2991,7 +3003,7 @@ function fpBuild(bal, H) {
 function fpSecStats(R, cfg) {
   const S = {}, span = (new Date(cfg.fim) - new Date(cfg.inicio)) / 864e5 + 1;
   Object.values(R).forEach(r => (r.teams || []).forEach(t => { const s = S[t] = S[t] || { dept: t, n: 0, dias: 0, fora: 0, nomes: [] }; s.n++; s.dias += r.dias; s.nomes.push(String(r.p.nome).split(' ')[0]); if (r.fora) s.fora++; }));
-  Object.values(S).forEach(s => { s.precisa = Math.max(1, Math.ceil(s.dias * 1.05 / span)); s.max = Number(cfg.max[s.dept]) || 1; });
+  Object.values(S).forEach(s => { s.precisa = Math.max(1, Math.ceil(s.dias * 1.05 / span)); s.max = window._fpMx ? window._fpMx(s.dept) : (Number(cfg.max[s.dept]) || 1); s.auto = !Number(cfg.max[s.dept]); });
   return Object.values(S).sort((a, b) => String(a.dept).localeCompare(b.dept));
 }
 /* real leave taken / requested, from the leave records */
@@ -3023,8 +3035,8 @@ async function renderLeavePlan(head) {
     (A.length ? '<div class="alertbar">⚠ ' + A.length + ' ' + LL('alerta(s) de férias', 'leave alert(s)') + ': ' + A.slice(0, 10).map(a => '<b>' + esc(a.p.nome) + '</b> ' + esc(a.txt)).join(' · ') + (A.length > 10 ? '…' : '') + '</div>' : '') +
     '<div class="bar"><b>🗺 ' + LL('Plano de férias', 'Leave plan') + '</b><span class="muted">' + fmtDY(cfg.inicio) + ' → ' + fmtDY(cfg.fim) + ' · ' + LL('só planeamento — não mexe nos saldos nem nos pedidos', 'planning only — does not touch balances or requests') + '</span><span class="sp"></span>' + searchBox() + '<button class="btn sec sm" onclick="fpCfgForm()">⚙ ' + LL('Datas', 'Dates') + '</button><button class="btn sec sm" onclick="fpReset()">↺ ' + LL('Refazer automático', 'Redo automatically') + '</button><button class="btn sm" onclick="fpSaveAll()">💾 ' + LL('Gravar plano', 'Save plan') + '</button></div>' +
     '<div class="card tw"><h3>' + LL('Por equipa (mesmo trabalho)', 'By team (same job)') + '</h3><table><tr><th>' + LL('Equipa', 'Team') + '</th><th class="n">' + LL('Pessoas', 'People') + '</th><th class="n">' + LL('Dias a gozar', 'Days to take') + '</th><th class="n">' + LL('Ao mesmo tempo (máx.)', 'At the same time (max)') + '</th><th class="n">' + LL('Mínimo para caber até ', 'Minimum to fit by ') + fmtD(cfg.fim) + '</th><th>' + LL('Situação', 'Status') + '</th></tr>' +
-      S.map(s => '<tr><td><b>' + esc(s.dept) + '</b><br><small class="muted">' + esc(s.nomes.join(', ')) + '</small></td><td class="n">' + s.n + '</td><td class="n">' + s.dias + '</td><td class="n"><button class="btn sec sm" onclick="fpMax(\'' + esc(s.dept) + '\',-1)">−</button> <b>' + s.max + '</b> <button class="btn sec sm" onclick="fpMax(\'' + esc(s.dept) + '\',1)">+</button></td><td class="n">' + s.precisa + '</td><td>' + (s.fora ? '<span class="st s-bad">' + s.fora + ' ' + LL('não cabem até 30/09', 'do not fit by 30/09') + '</span>' : '<span class="st s-ok">' + LL('Cabe', 'Fits') + '</span>') + '</td></tr>').join('') + '</table>' +
-      '<p class="muted" style="font-size:12.5px">' + LL('Dias a gozar = só o direito de ', 'Days to take = only the entitlement for ') + cfg.inicio.slice(0, 4) + LL(' (12 no 1º ano, 30 depois); os saldos de 2026 resolvem-se à parte. Regra: duas pessoas da mesma equipa (mesmo trabalho) nunca de férias ao mesmo tempo. Quem não está numa equipa definida fica com «secção · função». Se uma equipa não cabe com 1, aumente o máximo.', ' (12 in the 1st year, 30 after); 2026 balances are settled separately. Rule: two people of the same team (same job) are never off at the same time. Anyone not in a defined team is grouped as «department · function». If a team does not fit with 1, raise the maximum.') + '</p></div>' +
+      S.map(s => '<tr><td><b>' + esc(s.dept) + '</b><small class="muted" style="display:block;max-width:460px;white-space:normal">' + esc(s.nomes.join(', ')) + '</small></td><td class="n">' + s.n + '</td><td class="n">' + s.dias + '</td><td class="n"><button class="btn sec sm" onclick="fpMax(\'' + esc(s.dept) + '\',-1)">−</button> <b>' + s.max + '</b> <button class="btn sec sm" onclick="fpMax(\'' + esc(s.dept) + '\',1)">+</button>' + (s.auto && s.max > 1 ? ' <small class="muted">auto</small>' : '') + '</td><td class="n">' + s.precisa + '</td><td>' + (s.fora ? '<span class="st s-bad">' + s.fora + ' ' + LL('não cabem até 30/09', 'do not fit by 30/09') + '</span>' : '<span class="st s-ok">' + LL('Cabe', 'Fits') + '</span>') + '</td></tr>').join('') + '</table>' +
+      '<p class="muted" style="font-size:12.5px">' + LL('Dias a gozar = só o direito de ', 'Days to take = only the entitlement for ') + cfg.inicio.slice(0, 4) + LL(' (12 no 1º ano, 30 depois); os saldos de 2026 resolvem-se à parte. Regra: duas pessoas da mesma equipa (mesmo trabalho) nunca de férias ao mesmo tempo. Quem não está numa equipa definida fica com «secção · função». Quando uma equipa não cabe com 1 até ao fim, a app põe automaticamente o mínimo necessário («auto»); pode mudar com − / +.', ' (12 in the 1st year, 30 after); 2026 balances are settled separately. Rule: two people of the same team (same job) are never off at the same time. Anyone not in a defined team is grouped as «department · function». When a team cannot fit with 1 by the end date, the app sets the minimum needed («auto»); change it with − / +.') + '</p></div>' +
     '<div class="bar">' + deptChips(fpPeople().map(p => [0, 0, 0, p.dept]), 3) + '</div>' +
     '<div class="card tw"><table><tr><th>' + t('name') + '</th><th class="n">' + LL('Dias', 'Days') + '</th><th>' + LL('De', 'From') + '</th><th>' + LL('Até', 'To') + '</th><th style="min-width:340px">' + axis + '</th><th>' + LL('Real', 'Actual') + '</th></tr>' +
       rows.map(r => { const sec = r.p.dept !== lastD ? '<tr><td colspan="6" style="padding-top:10px"><b>' + esc(r.p.dept) + '</b></td></tr>' : ''; lastD = r.p.dept;
@@ -3040,7 +3052,7 @@ function fpEdit(id) {
 }
 async function fpPersist() { await call('infracoes', { op: 'fpSave', data: fpCfg() }); }
 async function fpEditSave(id, auto) { const c = fpCfg(); c.itens = Object.assign({}, c.itens); if (auto) delete c.itens[id]; else c.itens[id] = { de: val('fe_d'), dias: val('fe_n') }; const tt = val('fe_t').split(',').map(x => x.trim()).filter(Boolean), r0 = (window._fpR || {})[id]; c.equipas = Object.assign({}, c.equipas); if (tt.length && r0 && tt.join('|') !== (r0.teams || []).join('|')) c.equipas[id] = tt; FP = c; await fpPersist(); closeModal(); toast(t('saved')); renderLeavePlan(fpHead()); }
-async function fpMax(dept, d) { const c = fpCfg(); c.max = Object.assign({}, c.max); c.max[dept] = Math.max(1, (Number(c.max[dept]) || 1) + d); FP = c; await fpPersist(); renderLeavePlan(fpHead()); }
+async function fpMax(dept, d) { const c = fpCfg(); c.max = Object.assign({}, c.max); c.max[dept] = Math.max(1, (Number(c.max[dept]) || (window._fpMx ? window._fpMx(dept) : 1)) + d); FP = c; await fpPersist(); renderLeavePlan(fpHead()); }
 async function fpReset() { if (!confirm(LL('Apagar as datas escolhidas à mão e refazer tudo automaticamente?', 'Clear hand-picked dates and redo everything automatically?'))) return; const c = fpCfg(); Object.keys(c.itens).forEach(k => { if (c.itens[k]) c.itens[k] = { dias: c.itens[k].dias }; }); FP = c; await fpPersist(); renderLeavePlan(fpHead()); }
 async function fpSaveAll() { const c = fpCfg(); c.itens = Object.assign({}, c.itens); Object.values(window._fpR || {}).forEach(r => { if (r.de) c.itens[r.p.id] = Object.assign({}, c.itens[r.p.id] || {}, { de: r.de }); }); FP = c; await fpPersist(); toast(LL('Plano gravado — as datas ficam fixas', 'Plan saved — dates are now fixed')); renderLeavePlan(fpHead()); }
 function fpCfgForm() { const c = fpCfg(); modal(LL('Período do plano', 'Plan period'), '', '<div class="form"><label>' + LL('Início', 'Start') + '<input id="fc_i" type="date" value="' + c.inicio + '"></label><label>' + LL('Tudo acabado até', 'All finished by') + '<input id="fc_f" type="date" value="' + c.fim + '"></label></div><div class="act"><button class="btn sec" onclick="closeModal()">' + t('cancel') + '</button><button class="btn" onclick="fpCfgSave()">' + t('save') + '</button></div>'); }
