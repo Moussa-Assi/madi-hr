@@ -2812,7 +2812,7 @@ async function renderBonus() {
     document.getElementById('main').innerHTML =
       '<div class="bar"><b>💰 ' + LL('Bónus', 'Bonus') + '</b><select onchange="BNM=this.value;renderBonus()">' + months.map(k => '<option' + (k === BNM ? ' selected' : '') + '>' + k + '</option>').join('') + '</select>' +
       (mon.pago ? '<span class="st s-ok">' + LL('Pago em ', 'Paid on ') + fmtDY(mon.pagoEm) + '</span>' : '<span class="st s-chk">' + LL('Por pagar', 'Not paid') + '</span>') +
-      '<span class="muted">🔒 ' + LL('Só o gerente vê este separador — fora do salário.', 'Only the manager sees this tab — outside payroll.') + '</span><span class="sp"></span>' + (B.feed ? '<span class="st s-ok">🔗 ' + LL('Caixa diária ligada · ', 'Caixa diária linked · ') + esc(B.feed.at || '') + '</span>' : '') + '<button class="btn sec sm" onclick="bnPull()">🔄 ' + LL('Atualizar da caixa', 'Refresh from caixa') + '</button><button class="btn sec sm" onclick="bnHist()">📈 ' + LL('Histórico', 'History') + '</button>' + (B.hasUrl ? '' : '<button class="btn sec sm" onclick="bnLink()">🔗 ' + LL('Ligar à caixa diária', 'Link to caixa diária') + '</button>') + '<button class="btn sec sm" onclick="bnCfgForm()">⚙ ' + LL('Regras', 'Rules') + '</button></div>' +
+      '<span class="muted">🔒 ' + LL('Só o gerente vê este separador — fora do salário.', 'Only the manager sees this tab — outside payroll.') + '</span><span class="sp"></span>' + (B.feed ? '<span class="st s-ok">🔗 ' + LL('Caixa diária ligada · ', 'Caixa diária linked · ') + esc(B.feed.at || '') + '</span>' : '') + '<button class="btn sec sm" onclick="bnPull()">🔄 ' + LL('Atualizar da caixa', 'Refresh from caixa') + '</button><button class="btn sec sm" onclick="bnPrint()">🖨 ' + LL('Imprimir relatório', 'Print report') + '</button><button class="btn sec sm" onclick="bnHist()">📈 ' + LL('Histórico', 'History') + '</button>' + (B.hasUrl ? '' : '<button class="btn sec sm" onclick="bnLink()">🔗 ' + LL('Ligar à caixa diária', 'Link to caixa diária') + '</button>') + '<button class="btn sec sm" onclick="bnCfgForm()">⚙ ' + LL('Regras', 'Rules') + '</button></div>' +
       '<div class="card"><p class="muted" style="margin:0">' + LL('Introduza o <b>total cobrado/vendido no mês</b> por cada colaboradora. Por cada <b>' + money(cfg.unit) + '</b> completos o grupo ganha <b>' + money(cfg.per) + '</b> (arredondado por baixo); a parte dos membros divide-se por igual e o resto vai para o apoio.', 'Enter each person\'s <b>total collected/sold in the month</b>. For every complete <b>' + money(cfg.unit) + '</b> the group earns <b>' + money(cfg.per) + '</b> (rounded down); the members\' share is split equally and the rest goes to the helpers.') + '</p></div>' +
       '<div class="g21">' + C.G.map((x, gi) => '<div class="card"><h3>' + esc(x.g.nome) + ' <span class="sp"></span><small class="muted">' + (x.g.pct || 100) + '% ' + LL('membros', 'members') + (x.g.apoio ? ' · ' + (100 - (x.g.pct || 100)) + '% ' + LL('apoio', 'helpers') : '') + '</small></h3><table>' +
         x.g.membros.map(m => '<tr><td>' + esc(bnName(m, P)) + '</td><td class="n">' + inp(m) + '</td></tr>').join('') +
@@ -2851,6 +2851,45 @@ async function bnLink() {
 function bnTotals() { const o = {}; document.querySelectorAll('.bn-t').forEach(e => { if (e.value !== '') o[e.dataset.k] = Number(e.value) || 0; }); return o; }
 function bnLive() { const B = window._bn, cfg = B.cfg || BN_DEF, mon = Object.assign({}, (B.months || {})[BNM] || {}, { totais: bnTotals() }); const C = bnCalc(cfg, mon, CACHE.people || []);
   C.G.forEach((x, i) => { const a = document.getElementById('bn_tot' + i), b = document.getElementById('bn_pool' + i); if (a) a.textContent = money(x.total); if (b) b.innerHTML = x.mult + ' · <b>' + money(x.pool) + '</b>'; }); }
+/* v87: printable monthly bonus report — calculation per team (like the old Excel) + a payment sheet to sign */
+function bnPrint() {
+  const B = window._bn || {}, cfg = B.cfg || BN_DEF, P = CACHE.people || [];
+  const mon = Object.assign({}, (B.months || {})[BNM] || {}, document.querySelector('.bn-t') ? { totais: bnTotals() } : {});
+  const C = bnCalc(cfg, mon, P), M = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+  const mesTxt = M[Number(BNM.slice(5, 7)) - 1] + '/' + BNM.slice(0, 4), mo = v => money(v), unit = mo(cfg.unit), per = mo(cfg.per);
+  const H = (t, r) => '<tr class="bh"><td colspan="2">' + t + '</td></tr>' + (r ? '<tr class="bs"><td>' + r[0] + '</td><td class="n">' + r[1] + '</td></tr>' : '');
+  const R = (l, v, cls) => '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + l + '</td><td class="n">' + v + '</td></tr>';
+  const grp = C.G.map(x => {
+    const g = x.g, nm = g.membros.map(m => bnName(m, P)).join(', '), pct = g.pct || 100, wsum = g.membros.reduce((a, m) => a + (Number(m.parte) || 0), 0), ap = (g.apoio && g.apoio.pessoas) || [];
+    let h = H(esc(g.nome) + ': ' + esc(nm), ['Colaboradora', 'Total cobrado (' + mesTxt + ')']) + g.membros.map(m => R(esc(bnName(m, P)), mo(bnVal(m, mon)))).join('') + R('<b>Total ' + esc(g.nome) + '</b>', '<b>' + mo(x.total) + '</b>', 'bt');
+    h += H('Cálculo do bónus — ' + esc(g.nome)) + R('Múltiplos de ' + unit + ' completos (arredondado por baixo)', x.mult) + R('<b>Bolsa de bónus (' + per + ' por cada múltiplo)</b>', '<b>' + mo(x.pool) + '</b>');
+    if (wsum) { h += R('Parte das colaboradoras (' + pct + '%)', mo(x.part)); g.membros.forEach(m => { h += R('→ ' + esc(bnName(m, P)) + ' (' + (Number(m.parte) || 0) + ' de ' + wsum + ' partes)', mo(x.part * (Number(m.parte) || 0) / wsum)); }); }
+    else h += R('Parte das ' + g.membros.length + ' colaboradoras (' + pct + '%)', mo(x.part)) + R('→ cada uma (' + esc(nm) + ') = ÷' + g.membros.length, mo(x.each));
+    if (x.rest > 0 && ap.length) {
+      h += R('Parte do apoio (' + (100 - pct) + '%)', mo(x.rest));
+      if (g.apoio.modo === 'pct') ap.forEach(a => { h += R('→ ' + esc(bnName(a, P)) + ' (' + (Number(a.pct) || 0) + '% da parte de ' + (100 - pct) + '%)', mo(x.rest * (Number(a.pct) || 0) / 100)); });
+      else h += R('→ cada apoio (' + ap.map(a => esc(bnName(a, P))).join(', ') + ') = ÷' + ap.length, mo(x.rest / ap.length));
+    }
+    return '<table class="bnt">' + h + '</table>';
+  }).join('');
+  const fx = (cfg.fixos || []).filter(x => Number(x.valor)), ex = mon.extras || [];
+  const geral = C.G.reduce((a, x) => a + x.total, 0), tot = C.per.reduce((a, o) => a + o.total, 0), lg = LOGO.CP;
+  const head = '<div class="ndh">' + (lg ? '<img src="' + lg + '" alt="">' : '') + '<div><b>Madi Group</b><br>Bónus de cobrança e vendas</div><div class="ndr">' + mesTxt + '</div></div>';
+  let box = document.getElementById('ltr'); if (!box) { box = document.createElement('div'); box.id = 'ltr'; document.body.appendChild(box); }
+  box.innerHTML = '<style>.bnt{width:100%;border-collapse:collapse;margin:0 0 5mm;font-size:10.5pt;break-inside:avoid}.bnt td{border:1px solid #9aa6b8;padding:3px 7px}.bnt td.n{text-align:right;white-space:nowrap;width:42mm}.bnt .bh td{background:#1F3864;color:#fff;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}.bnt .bs td{background:#d9e1f2;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}.bnt .bt td{background:#fce4d6;-webkit-print-color-adjust:exact;print-color-adjust:exact}.bnp{width:100%;border-collapse:collapse;font-size:10.5pt}.bnp th,.bnp td{border:1px solid #888;padding:7px;text-align:left}.bnp td.n,.bnp th.n{text-align:right;white-space:nowrap}.bnp td.sg{width:48mm}.bnp tr{break-inside:avoid}</style>' +
+    '<div class="ndoc">' + head + '<h2 style="text-align:center;margin:0 0 4mm">RELATÓRIO DE BÓNUS — ' + mesTxt.toUpperCase() + '</h2>' +
+    '<p style="font-size:9.5pt;margin:0 0 4mm">Por cada <b>' + unit + '</b> completos cobrados pelo grupo no mês, o grupo ganha <b>' + per + '</b> (arredondado por baixo). Bónus pagos fora do salário, sem desconto de INSS.' + (mon.pago ? ' <b>Pago em ' + fmtDY(mon.pagoEm) + '.</b>' : '') + '</p>' + grp +
+    (fx.length ? '<table class="bnt">' + H('Bónus fixos mensais', ['Nome', 'Valor']) + fx.map(x => R(esc(bnName(x, P)), mo(x.valor))).join('') + '</table>' : '') +
+    (ex.length ? '<table class="bnt">' + H('Pagamentos externos / outros', ['Nome — descrição', 'Valor']) + ex.map(x => R(esc(x.id ? bnName(x, P) : x.nome) + (x.desc ? ' — ' + esc(x.desc) : ''), mo(x.valor))).join('') + '</table>' : '') +
+    '<table class="bnt">' + R('<b>TOTAL COBRADO (todos os grupos)</b>', '<b>' + mo(geral) + '</b>', 'bt') + R('<b>TOTAL DE BÓNUS A PAGAR</b>', '<b>' + mo(tot) + '</b>', 'bt') + '</table>' +
+    '<div style="display:flex;gap:20mm;margin-top:12mm;font-size:10pt"><div style="flex:1;border-top:1px solid #000;padding-top:2mm;text-align:center">Preparado por</div><div style="flex:1;border-top:1px solid #000;padding-top:2mm;text-align:center">Aprovado (Gerência)</div></div></div>' +
+    '<div class="ndoc" style="break-before:page;page-break-before:always">' + head + '<h2 style="text-align:center;margin:0 0 4mm">FOLHA DE PAGAMENTO DE BÓNUS — ' + mesTxt.toUpperCase() + '</h2>' +
+    '<table class="bnp"><tr><th>N.º</th><th>ID</th><th>Nome</th><th>Origem</th><th class="n">Valor (MT)</th><th>Recebi — assinatura</th><th>Data</th></tr>' +
+    C.per.map((o, i) => '<tr><td>' + (i + 1) + '</td><td>' + (o.id || '') + '</td><td><b>' + esc(o.nome) + '</b></td><td style="font-size:9pt">' + esc([...new Set(o.why.map(w => w === 'Fixed monthly' ? 'Fixo mensal' : w === 'External payment' ? 'Pagamento externo' : w))].join(' · ')) + '</td><td class="n"><b>' + mo(o.total) + '</b></td><td class="sg"></td><td style="width:22mm"></td></tr>').join('') +
+    '<tr><td colspan="4"><b>Total</b></td><td class="n"><b>' + mo(tot) + '</b></td><td></td><td></td></tr></table>' +
+    '<p style="font-size:9pt;margin-top:4mm">Ao assinar, cada pessoa confirma que recebeu o valor indicado.</p></div>';
+  printWith('ltrm', null, 'Bonus ' + BNM);
+}
 async function bnSave(extra) { const B = window._bn, mon = Object.assign({}, (B.months || {})[BNM] || {}, { totais: bnTotals() }, extra || {}); await call('infracoes', { op: 'bnSave', mes: BNM, data: mon }); toast(t('saved')); renderBonus(); }
 function bnPaid(v) { bnSave({ pago: v, pagoEm: v ? todayStr() : '' }); }
 async function bnExtra() {
