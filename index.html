@@ -2770,13 +2770,25 @@ function renderLeaveByMonth(head, L, hol) {
 }
 
 /* ====================== v74 Bonus (owner only) ====================== */
-const BN_DEF = { unit: 650000, per: 6500, groups: [
-  { nome: 'Equipa 1', membros: [{ id: 111, nome: 'Laila Won', cx: 'Laila' }, { id: 116, nome: 'Raquel Mascarenhas', cx: 'Samira' }, { id: 101, nome: 'Cintia Ahmed', cx: 'Cintia' }], pct: 90,
-    apoio: { modo: 'igual', pessoas: [{ id: 600 }, { id: 601 }, { id: 602 }, { id: 603 }, { id: 604 }] } },
-  { nome: 'Equipa 2', membros: [{ id: 102, nome: 'Cristina Cumbane', cx: 'Cristina' }, { id: 114, nome: 'Rosa Massango', cx: 'Rosa' }], pct: 90,
-    apoio: { modo: 'pct', pessoas: [{ id: 310, nome: 'Gentil Francisco', pct: 70 }, { id: 320, nome: 'Punhane Dlhovo', pct: 30 }] } },
-  { nome: 'Luisa + Carmina', membros: [{ id: 113, nome: 'Luisa Conjo', cx: 'Luisa', parte: 3 }, { id: 103, nome: 'Carmina Macamo', cx: 'Carmina', parte: 10 }], pct: 100 }],
-  fixos: [{ id: 123, valor: 5000 }, { id: 107, valor: 5000 }, { id: 125, valor: 3000 }, { id: 103, valor: 5000 }, { id: 209, valor: 5000 }] };
+/* bonus rules — base (until 2026-11) + versions that start in a given month. Antonieta (601) is not a helper. Carmina has no fixed bonus.
+   2026-12: Luisa and Carmina separated, each her own group (100%). 2027-01: Punhane leaves — the whole 10% of Equipa 2 goes to Gentil. */
+const BN_E1 = { nome: 'Equipa 1', membros: [{ id: 111, nome: 'Laila Won', cx: 'Laila' }, { id: 116, nome: 'Raquel Mascarenhas', cx: 'Samira' }, { id: 101, nome: 'Cintia Ahmed', cx: 'Cintia' }], pct: 90,
+  apoio: { modo: 'igual', pessoas: [{ id: 600 }, { id: 602 }, { id: 603 }, { id: 604 }] } };
+const BN_E2 = { nome: 'Equipa 2', membros: [{ id: 102, nome: 'Cristina Cumbane', cx: 'Cristina' }, { id: 114, nome: 'Rosa Massango', cx: 'Rosa' }], pct: 90,
+  apoio: { modo: 'pct', pessoas: [{ id: 310, nome: 'Gentil Francisco', pct: 70 }, { id: 320, nome: 'Punhane Dlhovo', pct: 30 }] } };
+const BN_LU = { nome: 'Luisa', membros: [{ id: 113, nome: 'Luisa Conjo', cx: 'Luisa' }], pct: 100 };
+const BN_CA = { nome: 'Carmina', membros: [{ id: 103, nome: 'Carmina Macamo', cx: 'Carmina' }], pct: 100 };
+const BN_DEF = { unit: 650000, per: 6500,
+  groups: [BN_E1, BN_E2, { nome: 'Luisa + Carmina', membros: [{ id: 113, nome: 'Luisa Conjo', cx: 'Luisa', parte: 3 }, { id: 103, nome: 'Carmina Macamo', cx: 'Carmina', parte: 10 }], pct: 100 }],
+  fixos: [{ id: 123, valor: 5000 }, { id: 107, valor: 5000 }, { id: 125, valor: 3000 }, { id: 209, valor: 5000 }],
+  versoes: [
+    { de: '2026-12', groups: [BN_E1, BN_E2, BN_LU, BN_CA] },
+    { de: '2027-01', groups: [BN_E1, Object.assign({}, BN_E2, { apoio: { modo: 'pct', pessoas: [{ id: 310, nome: 'Gentil Francisco', pct: 100 }] } }), BN_LU, BN_CA] }] };
+/* rules in force for a month: saved rules (or the default) + the last version that started on or before that month */
+function bnCfg(mk) {
+  const c = (window._bn && window._bn.cfg) || BN_DEF, vs = (c.versoes || BN_DEF.versoes || []).filter(v => v.de <= (mk || BNM)).sort((a, b) => a.de < b.de ? -1 : 1), v = vs[vs.length - 1];
+  return v ? Object.assign({}, c, v, { fixos: v.fixos || c.fixos }) : c;
+}
 let BNM = '';
 /* a member's monthly total: what was typed for this month, otherwise what the Office caixa diária shows for that vendor (RECEBIMENTO) */
 function bnFeed(m, mk) { const F = window._bn && window._bn.feed && window._bn.feed.months && window._bn.feed.months[mk || BNM]; return F && m.cx && F[m.cx] != null ? Number(F[m.cx]) : null; }
@@ -2784,49 +2796,69 @@ function bnVal(m, mon, mk) { const v = (mon.totais || {})[bnKey(m)]; if (v !== u
 function bnKey(m) { return m.id ? String(m.id) : 'n:' + m.nome; }
 function bnName(m, P) { const p = m.id && P.find(z => Number(z.id) === Number(m.id)); return p ? p.nome : (m.nome || ('ID ' + m.id)); }
 function bnCalc(cfg, mon, P, mk) {
-  const per = {}, add = (m, v, why) => { const k = bnKey(m); const o = per[k] = per[k] || { k: k, id: m.id || '', nome: bnName(m, P), bonus: 0, extra: 0, why: [] }; o.bonus += v; if (why) o.why.push(why); };
+  const per = {}, fix = {}, aj = mon.ajustes || {};
+  const add = (M, m, v, why) => { const k = bnKey(m); const o = M[k] = M[k] || { k: k, id: m.id || '', nome: bnName(m, P), bonus: 0, extra: 0, why: [] }; o.bonus += v; if (why) o.why.push(why); };
   const G = cfg.groups.map(g => {
     const total = g.membros.reduce((a, m) => a + bnVal(m, mon, mk), 0);
     const mult = Math.floor(total / cfg.unit), pool = mult * cfg.per, part = pool * (g.pct || 100) / 100, each = g.membros.length ? part / g.membros.length : 0;
     const wsum = g.membros.reduce((a, m) => a + (Number(m.parte) || 0), 0);
-    g.membros.forEach(m => add(m, wsum ? part * (Number(m.parte) || 0) / wsum : each, g.nome));
+    g.membros.forEach(m => add(per, m, wsum ? part * (Number(m.parte) || 0) / wsum : each, g.nome));
     const rest = pool - part, ap = g.apoio && g.apoio.pessoas || [];
-    if (rest > 0 && ap.length) ap.forEach(a => add(a, g.apoio.modo === 'pct' ? rest * (Number(a.pct) || 0) / 100 : rest / ap.length, g.nome + ' (apoio)'));
+    if (rest > 0 && ap.length) ap.forEach(a => add(per, a, g.apoio.modo === 'pct' ? rest * (Number(a.pct) || 0) / 100 : rest / ap.length, g.nome + ' (apoio)'));
     return { g: g, total: total, mult: mult, pool: pool, part: part, each: each, rest: rest };
   });
-  (cfg.fixos || []).forEach(x => { const k = String(x.id); const o = per[k] = per[k] || { k: k, id: x.id, nome: bnName(x, P), bonus: 0, extra: 0, why: [] }; o.bonus += Number(x.valor) || 0; o.why.push(LL('Fixo mensal', 'Fixed monthly')); });
+  (cfg.fixos || []).forEach(x => add(fix, x, Number(x.valor) || 0, LL('Fixo mensal', 'Fixed monthly')));
   (mon.extras || []).forEach(x => { const k = x.id ? String(x.id) : 'n:' + x.nome; const o = per[k] = per[k] || { k: k, id: x.id || '', nome: x.id ? bnName(x, P) : x.nome, bonus: 0, extra: 0, why: [] }; o.extra += Number(x.valor) || 0; o.why.push(x.desc || LL('Pagamento externo', 'External payment')); });
-  return { G: G, per: Object.values(per).map(o => Object.assign(o, { total: Math.round((o.bonus + o.extra) * 100) / 100 })).filter(o => o.total).sort((a, b) => b.total - a.total) };
+  /* manual amount (exceptions): replaces the calculated total, with its reason */
+  const fin = (M, tag) => Object.values(M).map(o => { const calc = Math.round((o.bonus + o.extra) * 100) / 100, a = aj[tag + o.k]; return Object.assign(o, { calc: calc, total: a && a.v !== '' && a.v != null ? Number(a.v) : calc, ajMotivo: a && a.v !== '' && a.v != null ? (a.m || '') : null }); }).filter(o => o.total || o.calc || o.ajMotivo != null).sort((a, b) => b.total - a.total);
+  return { G: G, per: fin(per, ''), fix: fin(fix, 'f:') };
 }
+let BNT = 'v';   // v = sales & collections · f = fixed monthly bonuses
 async function renderBonus() {
-  loading();
+  if (!(window._bn && window._bn._fresh)) loading();
   try {
-    const B = await call('infracoes', { op: 'bnGet' }); window._bn = B;
+    const B = window._bn && window._bn._fresh ? window._bn : await call('infracoes', { op: 'bnGet' }); window._bn = B; delete B._fresh;
     const P = CACHE.people || (CACHE.people = await call('people'));
-    const cfg = B.cfg || BN_DEF;
     if (!BNM) { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); BNM = d.toISOString().slice(0, 7); }
-    const mon = (B.months || {})[BNM] || { totais: {}, extras: [] };
+    const cfg = bnCfg(BNM), mon = (B.months || {})[BNM] || { totais: {}, extras: [] }, aj = mon.ajustes || {};
     const C = bnCalc(cfg, mon, P);
     const months = []; for (let i = 0; i < 14; i++) { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); months.push(d.toISOString().slice(0, 7)); }
     const inp = m => { const f = bnFeed(m), typed = (mon.totais || {})[bnKey(m)]; return (f != null ? '<small class="st s-ok" title="' + LL('Da caixa diária do Office', 'From the Office caixa diária') + '">caixa</small> ' : '') + '<input class="bn-t" data-k="' + esc(bnKey(m)) + '" type="number" min="0" step="0.01" value="' + (typed != null && typed !== '' ? typed : '') + '" placeholder="' + (f != null ? f : '') + '" oninput="bnLive()" style="width:150px;text-align:right">'; };
+    /* final amount per person: calculated, or a manual amount with its reason */
+    const ajIn = (o, tag) => { const a = aj[tag + o.k] || {}; return '<td class="n"><input class="bn-a" data-k="' + esc(tag + o.k) + '" type="number" min="0" step="0.01" value="' + (a.v != null && a.v !== '' ? a.v : '') + '" placeholder="' + o.calc + '" style="width:120px;text-align:right" title="' + LL('Deixe vazio para usar o valor calculado', 'Leave empty to use the calculated amount') + '"></td><td><input class="bn-am" data-k="' + esc(tag + o.k) + '" value="' + esc(a.m || '') + '" placeholder="' + LL('motivo da exceção', 'reason for the exception') + '" style="width:100%;min-width:140px"></td>'; };
+    const payTbl = (L, tag) => '<div class="tw"><table><tr><th>' + t('name') + '</th><th>' + LL('Origem', 'Source') + '</th><th class="n">' + LL('Calculado', 'Calculated') + '</th><th class="n">' + LL('Valor final', 'Final amount') + '</th><th>' + LL('Motivo (se alterado)', 'Reason (if changed)') + '</th><th class="n">' + LL('A pagar', 'To pay') + '</th></tr>' +
+      L.map(o => '<tr><td' + (o.id ? ' class="click" onclick="openPerson(' + o.id + ')"' : '') + '><b>' + esc(o.nome) + '</b>' + (o.id ? ' <small class="muted">' + o.id + '</small>' : '') + '</td><td class="muted">' + esc([...new Set(o.why)].join(' · ')) + '</td><td class="n">' + money(o.calc) + '</td>' + ajIn(o, tag) + '<td class="n"><b' + (o.ajMotivo != null ? ' class="clate" title="' + LL('Valor alterado à mão', 'Amount changed by hand') + '"' : '') + '>' + money(o.total) + '</b></td></tr>').join('') +
+      '<tr><td><b>Total</b></td><td></td><td class="n">' + money(L.reduce((a, o) => a + o.calc, 0)) + '</td><td></td><td></td><td class="n"><b>' + money(L.reduce((a, o) => a + o.total, 0)) + '</b></td></tr></table></div>';
+    const tabs = '<div class="bar">' + [['v', '💼 ' + LL('Vendas e cobranças', 'Sales & collections')], ['f', '📌 ' + LL('Bónus fixos', 'Fixed bonuses')]].map(x => '<button class="btn sm' + (BNT === x[0] ? '' : ' sec') + '" onclick="BNT=\'' + x[0] + '\';renderBonus()">' + x[1] + '</button>').join('') + '</div>';
+    const saveRow = '<div class="act" style="justify-content:flex-start"><button class="btn" onclick="bnSave()">' + t('save') + '</button>' + (mon.pago ? '<button class="btn sec" onclick="bnPaid(false)">' + LL('Desmarcar pago', 'Unmark paid') + '</button>' : '<button class="btn sec" onclick="bnPaid(true)">✓ ' + LL('Marcar como pago', 'Mark as paid') + '</button>') + '</div>';
+    let body;
+    if (BNT === 'f') {
+      body = '<div class="card"><h3>📌 ' + LL('Bónus fixos mensais', 'Fixed monthly bonuses') + ' — ' + BNM + ' <span class="sp"></span><button class="btn sec sm" onclick="bnPrintFix()">🖨 ' + LL('Imprimir folha', 'Print sheet') + '</button></h3>' +
+        '<p class="muted" style="margin:0 0 8px;font-size:12.5px">' + LL('Valor fixo de cada pessoa, separado das vendedoras. Para pagar outro valor este mês, escreva-o em «Valor final» com o motivo.', 'Each person\'s fixed amount, kept apart from the vendors. To pay a different amount this month, type it in «Final amount» with the reason.') + '</p>' +
+        (C.fix.length ? payTbl(C.fix, 'f:') : '<div class="muted">' + LL('Nenhum bónus fixo.', 'No fixed bonus.') + '</div>') + saveRow + '</div>';
+    } else {
+      body = '<div class="card"><p class="muted" style="margin:0">' + LL('Por cada <b>' + money(cfg.unit) + '</b> completos cobrados pelo grupo no mês, o grupo ganha <b>' + money(cfg.per) + '</b> (arredondado por baixo); a parte dos membros divide-se e o resto vai para o apoio.', 'For every complete <b>' + money(cfg.unit) + '</b> collected by the group in the month, the group earns <b>' + money(cfg.per) + '</b> (rounded down); the members\' share is split and the rest goes to the helpers.') + '</p></div>' +
+        '<div class="g21">' + C.G.map((x, gi) => '<div class="card"><h3>' + esc(x.g.nome) + ' <span class="sp"></span><small class="muted">' + (x.g.pct || 100) + '% ' + LL('membros', 'members') + (x.g.apoio ? ' · ' + (100 - (x.g.pct || 100)) + '% ' + LL('apoio', 'helpers') + ': ' + esc(x.g.apoio.pessoas.map(a => bnName(a, P).split(' ')[0] + (a.pct ? ' ' + a.pct + '%' : '')).join(', ')) : '') + '</small></h3><table>' +
+          x.g.membros.map(m => '<tr><td>' + esc(bnName(m, P)) + '</td><td class="n">' + inp(m) + '</td></tr>').join('') +
+          '<tr><td><b>Total</b></td><td class="n"><b id="bn_tot' + gi + '">' + money(x.total) + '</b></td></tr>' +
+          '<tr><td class="muted">' + LL('Múltiplos completos', 'Complete multiples') + ' · ' + LL('bolsa', 'pool') + '</td><td class="n" id="bn_pool' + gi + '">' + x.mult + ' · <b>' + money(x.pool) + '</b></td></tr></table></div>').join('') + '</div>' +
+        '<div class="card"><h3>' + LL('Pagamentos externos / outros bónus', 'External payments / other bonuses') + ' <span class="sp"></span><button class="btn sec sm" onclick="bnExtra()">+ ' + LL('Adicionar', 'Add') + '</button></h3>' +
+          ((mon.extras || []).length ? '<table><tr><th>' + t('name') + '</th><th>' + LL('Descrição', 'Description') + '</th><th class="n">' + LL('Valor', 'Amount') + '</th><th></th></tr>' + mon.extras.map((x, i) => '<tr><td>' + esc(x.id ? bnName(x, P) : x.nome) + '</td><td>' + esc(x.desc || '') + '</td><td class="n">' + money(x.valor) + '</td><td><button class="btn sec sm" onclick="bnExtraDel(' + i + ')">✕</button></td></tr>').join('') + '</table>' : '<div class="muted">' + LL('Nenhum.', 'None.') + '</div>') + '</div>' +
+        '<div class="card"><h3>' + LL('A pagar por pessoa', 'To pay per person') + ' — ' + BNM + '</h3>' + payTbl(C.per, '') +
+          '<p class="muted" style="font-size:12.5px">' + LL('«Valor final» vazio = valor calculado. Escreva outro valor para uma exceção — o motivo fica no relatório. Sem desconto de INSS. Os bónus fixos estão no separador «Bónus fixos».', '«Final amount» empty = calculated amount. Type another amount for an exception — the reason goes on the report. No INSS deduction. Fixed bonuses are in the «Fixed bonuses» tab.') + '</p>' + saveRow + '</div>';
+    }
+    const age = B.feed && B.feed.pulledAt ? Math.round((Date.now() - Number(B.feed.pulledAt)) / 60000) : null;
     document.getElementById('main').innerHTML =
       '<div class="bar"><b>💰 ' + LL('Bónus', 'Bonus') + '</b><select onchange="BNM=this.value;renderBonus()">' + months.map(k => '<option' + (k === BNM ? ' selected' : '') + '>' + k + '</option>').join('') + '</select>' +
       (mon.pago ? '<span class="st s-ok">' + LL('Pago em ', 'Paid on ') + fmtDY(mon.pagoEm) + '</span>' : '<span class="st s-chk">' + LL('Por pagar', 'Not paid') + '</span>') +
-      '<span class="muted">🔒 ' + LL('Só o gerente vê este separador — fora do salário.', 'Only the manager sees this tab — outside payroll.') + '</span><span class="sp"></span>' + (B.feed ? '<span class="st s-ok">🔗 ' + LL('Caixa diária ligada · ', 'Caixa diária linked · ') + esc(B.feed.at || '') + '</span>' : '') + '<button class="btn sec sm" onclick="bnPull()">🔄 ' + LL('Atualizar da caixa', 'Refresh from caixa') + '</button><button class="btn sec sm" onclick="bnPrint()">🖨 ' + LL('Imprimir relatório', 'Print report') + '</button><button class="btn sec sm" onclick="bnHist()">📈 ' + LL('Histórico', 'History') + '</button>' + (B.hasUrl ? '' : '<button class="btn sec sm" onclick="bnLink()">🔗 ' + LL('Ligar à caixa diária', 'Link to caixa diária') + '</button>') + '<button class="btn sec sm" onclick="bnCfgForm()">⚙ ' + LL('Regras', 'Rules') + '</button></div>' +
-      '<div class="card"><p class="muted" style="margin:0">' + LL('Introduza o <b>total cobrado/vendido no mês</b> por cada colaboradora. Por cada <b>' + money(cfg.unit) + '</b> completos o grupo ganha <b>' + money(cfg.per) + '</b> (arredondado por baixo); a parte dos membros divide-se por igual e o resto vai para o apoio.', 'Enter each person\'s <b>total collected/sold in the month</b>. For every complete <b>' + money(cfg.unit) + '</b> the group earns <b>' + money(cfg.per) + '</b> (rounded down); the members\' share is split equally and the rest goes to the helpers.') + '</p></div>' +
-      '<div class="g21">' + C.G.map((x, gi) => '<div class="card"><h3>' + esc(x.g.nome) + ' <span class="sp"></span><small class="muted">' + (x.g.pct || 100) + '% ' + LL('membros', 'members') + (x.g.apoio ? ' · ' + (100 - (x.g.pct || 100)) + '% ' + LL('apoio', 'helpers') : '') + '</small></h3><table>' +
-        x.g.membros.map(m => '<tr><td>' + esc(bnName(m, P)) + '</td><td class="n">' + inp(m) + '</td></tr>').join('') +
-        '<tr><td><b>Total</b></td><td class="n"><b id="bn_tot' + gi + '">' + money(x.total) + '</b></td></tr>' +
-        '<tr><td class="muted">' + LL('Múltiplos completos', 'Complete multiples') + ' · ' + LL('bolsa', 'pool') + '</td><td class="n" id="bn_pool' + gi + '">' + x.mult + ' · <b>' + money(x.pool) + '</b></td></tr></table></div>').join('') + '</div>' +
-      '<div class="card"><h3>' + LL('Pagamentos externos / outros bónus', 'External payments / other bonuses') + ' <span class="sp"></span><button class="btn sec sm" onclick="bnExtra()">+ ' + LL('Adicionar', 'Add') + '</button></h3>' +
-        ((mon.extras || []).length ? '<table><tr><th>' + t('name') + '</th><th>' + LL('Descrição', 'Description') + '</th><th class="n">' + LL('Valor', 'Amount') + '</th><th></th></tr>' + mon.extras.map((x, i) => '<tr><td>' + esc(x.id ? bnName(x, P) : x.nome) + '</td><td>' + esc(x.desc || '') + '</td><td class="n">' + money(x.valor) + '</td><td><button class="btn sec sm" onclick="bnExtraDel(' + i + ')">✕</button></td></tr>').join('') + '</table>' : '<div class="muted">' + LL('Nenhum.', 'None.') + '</div>') + '</div>' +
-      '<div class="card"><h3>' + LL('A pagar por pessoa', 'To pay per person') + ' — ' + BNM + '</h3><div class="tw"><table><tr><th>' + t('name') + '</th><th>' + LL('Origem', 'Source') + '</th><th class="n">' + LL('Bónus', 'Bonus') + '</th><th class="n">' + LL('Externo', 'External') + '</th><th class="n">' + LL('Total a pagar', 'Total to pay') + '</th></tr>' +
-        C.per.map(o => '<tr' + (o.id ? ' class="click" onclick="openPerson(' + o.id + ')"' : '') + '><td><b>' + esc(o.nome) + '</b>' + (o.id ? ' <small class="muted">' + o.id + '</small>' : '') + '</td><td class="muted">' + esc([...new Set(o.why)].join(' · ')) + '</td><td class="n">' + money(o.bonus) + '</td><td class="n">' + (o.extra ? money(o.extra) : '—') + '</td><td class="n"><b>' + money(o.total) + '</b></td></tr>').join('') +
-        '<tr><td><b>Total</b></td><td></td><td class="n"><b>' + money(C.per.reduce((a, o) => a + o.bonus, 0)) + '</b></td><td class="n"><b>' + money(C.per.reduce((a, o) => a + o.extra, 0)) + '</b></td><td class="n"><b>' + money(C.per.reduce((a, o) => a + o.total, 0)) + '</b></td></tr></table></div>' +
-        '<p class="muted" style="font-size:12.5px">' + LL('Os bónus são pagos sem desconto de INSS (regra da empresa). Os totais com «caixa» vêm sozinhos da caixa diária do Office (RECEBIMENTO por vendedor); escreva um valor para o substituir.', 'Bonuses are paid without INSS deduction (company rule). Totals marked «caixa» come by themselves from the Office caixa diária (RECEBIMENTO per vendor); type a value to replace it.') + '</p>' +
-        '<div class="act" style="justify-content:flex-start"><button class="btn" onclick="bnSave()">' + t('save') + '</button>' + (mon.pago ? '<button class="btn sec" onclick="bnPaid(false)">' + LL('Desmarcar pago', 'Unmark paid') + '</button>' : '<button class="btn sec" onclick="bnPaid(true)">✓ ' + LL('Marcar como pago', 'Mark as paid') + '</button>') + '</div></div>';
+      '<span class="muted">🔒 ' + LL('Só o gerente vê este separador — fora do salário.', 'Only the manager sees this tab — outside payroll.') + '</span><span class="sp"></span>' + (B.feed ? '<span class="st s-ok" id="bn_feed">🔗 ' + LL('Caixa diária · ', 'Caixa diária · ') + esc(B.feed.at || '') + '</span>' : '') +
+      '<button class="btn sec sm" onclick="bnPull()">🔄 ' + LL('Atualizar da caixa', 'Refresh from caixa') + '</button><button class="btn sec sm" onclick="bnPrint()">🖨 ' + LL('Imprimir relatório', 'Print report') + '</button><button class="btn sec sm" onclick="bnHist()">📈 ' + LL('Histórico', 'History') + '</button>' + (B.hasUrl ? '' : '<button class="btn sec sm" onclick="bnLink()">🔗 ' + LL('Ligar à caixa diária', 'Link to caixa diária') + '</button>') + '<button class="btn sec sm" onclick="bnCfgForm()">⚙ ' + LL('Regras', 'Rules') + '</button></div>' + tabs + body;
+    /* the caixa feed refreshes in the background — the tab opens at once with the last copy */
+    if (B.hasUrl && (age == null || age > 30) && !window._bnPulling) { window._bnPulling = true; call('infracoes', { op: 'bnPull' }).then(async () => { const N = await call('infracoes', { op: 'bnGet' }); window._bnPulling = false; if (VIEW === 'bonus' && !document.querySelector('.bn-t:focus,.bn-a:focus,.bn-am:focus') && !bnDirty()) { N._fresh = true; window._bn = N; renderBonus(); } else window._bn = N; }).catch(() => { window._bnPulling = false; }); }
   } catch (e) { showErr(e); }
 }
+function bnDirty() { const m = ((window._bn || {}).months || {})[BNM] || {}, t0 = m.totais || {}, t1 = bnTotals(); return JSON.stringify(t0) !== JSON.stringify(Object.assign({}, t0, t1)) || Object.keys(bnAjustes()).some(k => JSON.stringify(bnAjustes()[k]) !== JSON.stringify((m.ajustes || {})[k])); }
+function bnAjustes() { const B = window._bn || {}, o = Object.assign({}, (((B.months || {})[BNM] || {}).ajustes) || {}); document.querySelectorAll('.bn-a').forEach(e => { const k = e.dataset.k, m = document.querySelector('.bn-am[data-k="' + CSS.escape(k) + '"]'); if (e.value !== '') o[k] = { v: Number(e.value) || 0, m: m ? m.value : '' }; else delete o[k]; }); return o; }
 async function bnLink() {
   const k = (await call('infracoes', { op: 'bnKey' })).key;
   const code = "/* Madigroup HR — envia à app os recebimentos por vendedor da caixa diária do Office (a cada 30 min). Só lê a folha, não altera nada. */\n" +
@@ -2849,12 +2881,12 @@ async function bnLink() {
     '<div class="act"><button class="btn sec" onclick="closeModal()">' + LL('Fechar', 'Close') + '</button><button class="btn" onclick="navigator.clipboard.writeText(window._bnCode).then(()=>toast(LL(\'Copiado\',\'Copied\')))">📋 ' + LL('Copiar código', 'Copy code') + '</button></div>');
 }
 function bnTotals() { const o = {}; document.querySelectorAll('.bn-t').forEach(e => { if (e.value !== '') o[e.dataset.k] = Number(e.value) || 0; }); return o; }
-function bnLive() { const B = window._bn, cfg = B.cfg || BN_DEF, mon = Object.assign({}, (B.months || {})[BNM] || {}, { totais: bnTotals() }); const C = bnCalc(cfg, mon, CACHE.people || []);
+function bnLive() { const B = window._bn, cfg = bnCfg(BNM), mon = Object.assign({}, (B.months || {})[BNM] || {}, { totais: bnTotals() }); const C = bnCalc(cfg, mon, CACHE.people || []);
   C.G.forEach((x, i) => { const a = document.getElementById('bn_tot' + i), b = document.getElementById('bn_pool' + i); if (a) a.textContent = money(x.total); if (b) b.innerHTML = x.mult + ' · <b>' + money(x.pool) + '</b>'; }); }
 /* v87: printable monthly bonus report — calculation per team (like the old Excel) + a payment sheet to sign */
 function bnPrint() {
-  const B = window._bn || {}, cfg = B.cfg || BN_DEF, P = CACHE.people || [];
-  const mon = Object.assign({}, (B.months || {})[BNM] || {}, document.querySelector('.bn-t') ? { totais: bnTotals() } : {});
+  const B = window._bn || {}, cfg = bnCfg(BNM), P = CACHE.people || [];
+  const mon = Object.assign({}, (B.months || {})[BNM] || {}, document.querySelector('.bn-t') ? { totais: bnTotals() } : {}, document.querySelector('.bn-a') ? { ajustes: bnAjustes() } : {});
   const C = bnCalc(cfg, mon, P), M = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
   const mesTxt = M[Number(BNM.slice(5, 7)) - 1] + '/' + BNM.slice(0, 4), mo = v => money(v), unit = mo(cfg.unit), per = mo(cfg.per);
   const H = (t, r) => '<tr class="bh"><td colspan="2">' + t + '</td></tr>' + (r ? '<tr class="bs"><td>' + r[0] + '</td><td class="n">' + r[1] + '</td></tr>' : '');
@@ -2872,25 +2904,40 @@ function bnPrint() {
     }
     return '<table class="bnt">' + h + '</table>';
   }).join('');
-  const fx = (cfg.fixos || []).filter(x => Number(x.valor)), ex = mon.extras || [];
+  const ex = mon.extras || [], adj = C.per.filter(o => o.ajMotivo != null);
   const geral = C.G.reduce((a, x) => a + x.total, 0), tot = C.per.reduce((a, o) => a + o.total, 0), lg = LOGO.CP;
   const head = '<div class="ndh">' + (lg ? '<img src="' + lg + '" alt="">' : '') + '<div><b>Madi Group</b><br>Bónus de cobrança e vendas</div><div class="ndr">' + mesTxt + '</div></div>';
   let box = document.getElementById('ltr'); if (!box) { box = document.createElement('div'); box.id = 'ltr'; document.body.appendChild(box); }
   box.innerHTML = '<style>.bnt{width:100%;border-collapse:collapse;margin:0 0 5mm;font-size:10.5pt;break-inside:avoid}.bnt td{border:1px solid #9aa6b8;padding:3px 7px}.bnt td.n{text-align:right;white-space:nowrap;width:42mm}.bnt .bh td{background:#1F3864;color:#fff;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}.bnt .bs td{background:#d9e1f2;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}.bnt .bt td{background:#fce4d6;-webkit-print-color-adjust:exact;print-color-adjust:exact}.bnp{width:100%;border-collapse:collapse;font-size:10.5pt}.bnp th,.bnp td{border:1px solid #888;padding:7px;text-align:left}.bnp td.n,.bnp th.n{text-align:right;white-space:nowrap}.bnp td.sg{width:48mm}.bnp tr{break-inside:avoid}</style>' +
     '<div class="ndoc">' + head + '<h2 style="text-align:center;margin:0 0 4mm">RELATÓRIO DE BÓNUS — ' + mesTxt.toUpperCase() + '</h2>' +
     '<p style="font-size:9.5pt;margin:0 0 4mm">Por cada <b>' + unit + '</b> completos cobrados pelo grupo no mês, o grupo ganha <b>' + per + '</b> (arredondado por baixo). Bónus pagos fora do salário, sem desconto de INSS.' + (mon.pago ? ' <b>Pago em ' + fmtDY(mon.pagoEm) + '.</b>' : '') + '</p>' + grp +
-    (fx.length ? '<table class="bnt">' + H('Bónus fixos mensais', ['Nome', 'Valor']) + fx.map(x => R(esc(bnName(x, P)), mo(x.valor))).join('') + '</table>' : '') +
     (ex.length ? '<table class="bnt">' + H('Pagamentos externos / outros', ['Nome — descrição', 'Valor']) + ex.map(x => R(esc(x.id ? bnName(x, P) : x.nome) + (x.desc ? ' — ' + esc(x.desc) : ''), mo(x.valor))).join('') + '</table>' : '') +
-    '<table class="bnt">' + R('<b>TOTAL COBRADO (todos os grupos)</b>', '<b>' + mo(geral) + '</b>', 'bt') + R('<b>TOTAL DE BÓNUS A PAGAR</b>', '<b>' + mo(tot) + '</b>', 'bt') + '</table>' +
+    (adj.length ? '<table class="bnt">' + H('Valores alterados (exceções)', ['Nome — motivo', 'Calculado → pago']) + adj.map(o => R(esc(o.nome) + (o.ajMotivo ? ' — ' + esc(o.ajMotivo) : ''), mo(o.calc) + ' → <b>' + mo(o.total) + '</b>')).join('') + '</table>' : '') + '<table class="bnt">' + R('<b>TOTAL COBRADO (todos os grupos)</b>', '<b>' + mo(geral) + '</b>', 'bt') + R('<b>TOTAL DE BÓNUS A PAGAR</b>', '<b>' + mo(tot) + '</b>', 'bt') + '</table>' +
     '<div style="display:flex;gap:20mm;margin-top:12mm;font-size:10pt"><div style="flex:1;border-top:1px solid #000;padding-top:2mm;text-align:center">Preparado por</div><div style="flex:1;border-top:1px solid #000;padding-top:2mm;text-align:center">Aprovado (Gerência)</div></div></div>' +
     '<div class="ndoc" style="break-before:page;page-break-before:always">' + head + '<h2 style="text-align:center;margin:0 0 4mm">FOLHA DE PAGAMENTO DE BÓNUS — ' + mesTxt.toUpperCase() + '</h2>' +
     '<table class="bnp"><tr><th>N.º</th><th>ID</th><th>Nome</th><th>Origem</th><th class="n">Valor (MT)</th><th>Recebi — assinatura</th><th>Data</th></tr>' +
-    C.per.map((o, i) => '<tr><td>' + (i + 1) + '</td><td>' + (o.id || '') + '</td><td><b>' + esc(o.nome) + '</b></td><td style="font-size:9pt">' + esc([...new Set(o.why.map(w => w === 'Fixed monthly' ? 'Fixo mensal' : w === 'External payment' ? 'Pagamento externo' : w))].join(' · ')) + '</td><td class="n"><b>' + mo(o.total) + '</b></td><td class="sg"></td><td style="width:22mm"></td></tr>').join('') +
+    C.per.map((o, i) => '<tr><td>' + (i + 1) + '</td><td>' + (o.id || '') + '</td><td><b>' + esc(o.nome) + '</b></td><td style="font-size:9pt">' + esc([...new Set(o.why.map(w => w === 'Fixed monthly' ? 'Fixo mensal' : w === 'External payment' ? 'Pagamento externo' : w))].join(' · ')) + (o.ajMotivo != null ? ' · <i>ajustado' + (o.ajMotivo ? ': ' + esc(o.ajMotivo) : '') + '</i>' : '') + '</td><td class="n"><b>' + mo(o.total) + '</b></td><td class="sg"></td><td style="width:22mm"></td></tr>').join('') +
     '<tr><td colspan="4"><b>Total</b></td><td class="n"><b>' + mo(tot) + '</b></td><td></td><td></td></tr></table>' +
     '<p style="font-size:9pt;margin-top:4mm">Ao assinar, cada pessoa confirma que recebeu o valor indicado.</p></div>';
   printWith('ltrm', null, 'Bonus ' + BNM);
 }
-async function bnSave(extra) { const B = window._bn, mon = Object.assign({}, (B.months || {})[BNM] || {}, { totais: bnTotals() }, extra || {}); await call('infracoes', { op: 'bnSave', mes: BNM, data: mon }); toast(t('saved')); renderBonus(); }
+/* fixed monthly bonuses: their own payment sheet, apart from the vendors */
+function bnPrintFix() {
+  const B = window._bn || {}, P = CACHE.people || [], mon = Object.assign({}, (B.months || {})[BNM] || {}, document.querySelector('.bn-a') ? { ajustes: bnAjustes() } : {});
+  const C = bnCalc(bnCfg(BNM), mon, P), M = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+  const mesTxt = M[Number(BNM.slice(5, 7)) - 1] + '/' + BNM.slice(0, 4), tot = C.fix.reduce((a, o) => a + o.total, 0), lg = LOGO.CP;
+  let box = document.getElementById('ltr'); if (!box) { box = document.createElement('div'); box.id = 'ltr'; document.body.appendChild(box); }
+  box.innerHTML = '<style>.bnp{width:100%;border-collapse:collapse;font-size:10.5pt}.bnp th,.bnp td{border:1px solid #888;padding:8px 7px;text-align:left}.bnp td.n,.bnp th.n{text-align:right;white-space:nowrap}.bnp td.sg{width:50mm}.bnp tr{break-inside:avoid}</style>' +
+    '<div class="ndoc"><div class="ndh">' + (lg ? '<img src="' + lg + '" alt="">' : '') + '<div><b>Madi Group</b><br>Bónus fixos mensais</div><div class="ndr">' + mesTxt + '</div></div>' +
+    '<h2 style="text-align:center;margin:0 0 4mm">FOLHA DE PAGAMENTO — BÓNUS FIXOS — ' + mesTxt.toUpperCase() + '</h2>' +
+    '<table class="bnp"><tr><th>N.º</th><th>ID</th><th>Nome</th><th>Obs.</th><th class="n">Valor (MT)</th><th>Recebi — assinatura</th><th>Data</th></tr>' +
+    C.fix.map((o, i) => '<tr><td>' + (i + 1) + '</td><td>' + (o.id || '') + '</td><td><b>' + esc(o.nome) + '</b></td><td style="font-size:9pt">' + (o.ajMotivo != null ? 'Fixo ' + money(o.calc) + ' · <i>ajustado' + (o.ajMotivo ? ': ' + esc(o.ajMotivo) : '') + '</i>' : 'Fixo mensal') + '</td><td class="n"><b>' + money(o.total) + '</b></td><td class="sg"></td><td style="width:22mm"></td></tr>').join('') +
+    '<tr><td colspan="4"><b>Total</b></td><td class="n"><b>' + money(tot) + '</b></td><td></td><td></td></tr></table>' +
+    '<p style="font-size:9pt;margin-top:4mm">Bónus fora do salário, sem desconto de INSS. Ao assinar, cada pessoa confirma que recebeu o valor indicado.</p>' +
+    '<div style="display:flex;gap:20mm;margin-top:14mm;font-size:10pt"><div style="flex:1;border-top:1px solid #000;padding-top:2mm;text-align:center">Preparado por</div><div style="flex:1;border-top:1px solid #000;padding-top:2mm;text-align:center">Aprovado (Gerência)</div></div></div>';
+  printWith('ltrm', null, 'Bonus fixos ' + BNM);
+}
+async function bnSave(extra) { const B = window._bn, cur = (B.months || {})[BNM] || {}, mon = Object.assign({}, cur, document.querySelector('.bn-t') ? { totais: bnTotals() } : {}, { ajustes: bnAjustes() }, extra || {}); await call('infracoes', { op: 'bnSave', mes: BNM, data: mon }); toast(t('saved')); renderBonus(); }
 function bnPaid(v) { bnSave({ pago: v, pagoEm: v ? todayStr() : '' }); }
 async function bnExtra() {
   const P = CACHE.people || []; modal(LL('Pagamento externo / outro bónus', 'External payment / other bonus'), '', '<div class="form"><label class="full">' + t('name') + '<select id="bx_p"><option value="">' + LL('— pessoa fora da lista (escreva abaixo) —', '— person not in the list (type below) —') + '</option>' + P.filter(p => p.estado !== 'Inativo').sort((a, b) => String(a.nome).localeCompare(b.nome)).map(p => '<option value="' + p.id + '">' + esc(p.nome) + ' · ' + p.id + '</option>').join('') + '</select></label>' +
@@ -2899,7 +2946,7 @@ async function bnExtra() {
 function bnExtraAdd() { const id = Number(val('bx_p')) || '', v = Number(val('bx_v')); if (!v || (!id && !val('bx_n'))) return toast(t('required')); const B = window._bn, mon = (B.months || {})[BNM] || {}; const ex = (mon.extras || []).concat([{ id: id, nome: id ? '' : val('bx_n'), valor: v, desc: val('bx_d') }]); closeModal(); bnSave({ extras: ex }); }
 function bnExtraDel(i) { const B = window._bn, mon = (B.months || {})[BNM] || {}; const ex = (mon.extras || []).slice(); ex.splice(i, 1); bnSave({ extras: ex }); }
 function bnCfgForm() {
-  const cfg = (window._bn && window._bn.cfg) || BN_DEF, P = CACHE.people || [];
+  const cfg = bnCfg(BNM), P = CACHE.people || [];
   const lst = arr => (arr || []).map(m => (m.id ? m.id : m.nome) + (m.pct ? ':' + m.pct : '') + (m.parte ? '*' + m.parte : '') + (m.cx ? '=' + m.cx : '')).join(', ');
   modal(LL('Regras do bónus', 'Bonus rules'), '', '<p class="muted" style="padding:0 14px">' + LL('IDs separados por vírgulas. Apoio com percentagens: ID:% (ex.: 310:70). Partes diferentes entre membros: ID*partes (ex.: 103*10, 113*3). Nome na caixa diária: ID=Nome (ex.: 116=Samira). Bónus fixos: ID:valor (ex.: 123:5000).', 'IDs separated by commas. Helpers with percentages: ID:% (e.g. 310:70). Unequal member shares: ID*parts (e.g. 103*10, 113*3). Name in the caixa diária: ID=Name (e.g. 116=Samira). Fixed bonuses: ID:amount (e.g. 123:5000).') + '</p><div class="form">' +
     '<label>' + LL('A cada (MT)', 'For every (MT)') + '<input id="bc_u" type="number" value="' + cfg.unit + '"></label><label>' + LL('Bónus do grupo (MT)', 'Group bonus (MT)') + '<input id="bc_p" type="number" value="' + cfg.per + '"></label>' +
@@ -2911,18 +2958,23 @@ function bnCfgForm() {
 async function bnCfgSave(n) {
   const parse = v => String(v || '').split(',').map(x => x.trim()).filter(Boolean).map(x => { let cx = ''; if (x.indexOf('=') > 0) { cx = x.split('=')[1].trim(); x = x.split('=')[0]; } let pt = 0; if (x.indexOf('*') > 0) { pt = Number(x.split('*')[1]); x = x.split('*')[0]; } const q = x.split(':'); const id = Number(q[0]); return Object.assign(id ? { id: id } : { nome: q[0].trim() }, q[1] ? { pct: Number(q[1]) } : {}, pt ? { parte: pt } : {}, cx ? { cx: cx } : {}); });
   const groups = []; for (let i = 0; i < n; i++) { const ap = parse(val('bc_a' + i)); groups.push({ nome: val('bc_g' + i), pct: Number(val('bc_pc' + i)) || 100, membros: parse(val('bc_m' + i)), apoio: ap.length ? { modo: ap.some(a => a.pct) ? 'pct' : 'igual', pessoas: ap } : null }); }
-  await call('infracoes', { op: 'bnSave', cfg: { unit: Number(val('bc_u')) || 650000, per: Number(val('bc_p')) || 6500, groups: groups, fixos: parse(val('bc_fx')).map(x => ({ id: x.id, valor: x.pct || 0 })).filter(x => x.id && x.valor) } }); closeModal(); toast(t('saved')); renderBonus();
+  /* the edit goes to the rules in force for the month shown (a dated version, or the base rules) — other months keep theirs */
+  const c0 = JSON.parse(JSON.stringify((window._bn && window._bn.cfg) || BN_DEF)); c0.versoes = c0.versoes || JSON.parse(JSON.stringify(BN_DEF.versoes || []));
+  const fixos = parse(val('bc_fx')).map(x => ({ id: x.id, valor: x.pct || 0 })).filter(x => x.id && x.valor), vs = c0.versoes.filter(v => v.de <= BNM).sort((a, b) => a.de < b.de ? -1 : 1), v = vs[vs.length - 1];
+  if (v) { v.groups = groups; v.fixos = fixos; } else { c0.groups = groups; c0.fixos = fixos; }
+  c0.unit = Number(val('bc_u')) || 650000; c0.per = Number(val('bc_p')) || 6500;
+  await call('infracoes', { op: 'bnSave', cfg: c0 }); window._bn = null; closeModal(); toast(t('saved')); renderBonus();
 }
 
 /* v75 — bonus history: one row per person, one column per month (bonus + external) */
 let BNY = String(new Date().getFullYear());
 async function bnPull() { toast(LL('A ler a caixa diária…', 'Reading the caixa diária…')); try { await call('infracoes', { op: 'bnPull' }); renderBonus(); } catch (e) { toast(t('error') + ': ' + e); } }
 function bnHistData(year) {
-  const B = window._bn || {}, cfg = B.cfg || BN_DEF, P = CACHE.people || [], rows = {}, ms = [];
+  const B = window._bn || {}, P = CACHE.people || [], rows = {}, ms = [];
   for (let i = 1; i <= 12; i++) ms.push(year + '-' + String(i).padStart(2, '0'));
   const feedM = (B.feed && B.feed.months) || {}, saved = B.months || {};
-  ms.forEach((mk, i) => { if (!feedM[mk] && !saved[mk]) return; const C = bnCalc(cfg, saved[mk] || { totais: {}, extras: [] }, P, mk);
-    C.per.forEach(o => { const r = rows[o.k] = rows[o.k] || { id: o.id, nome: o.nome, m: Array(12).fill(0), paid: Array(12).fill(false) }; r.m[i] += o.total; r.paid[i] = !!(saved[mk] && saved[mk].pago); }); });
+  ms.forEach((mk, i) => { if (!feedM[mk] && !saved[mk]) return; const C = bnCalc(bnCfg(mk), saved[mk] || { totais: {}, extras: [] }, P, mk);
+    C.per.concat(C.fix).forEach(o => { const r = rows[o.k] = rows[o.k] || { id: o.id, nome: o.nome, m: Array(12).fill(0), paid: Array(12).fill(false) }; r.m[i] += o.total; r.paid[i] = !!(saved[mk] && saved[mk].pago); }); });
   return { ms: ms, rows: Object.values(rows).sort((a, b) => b.m.reduce((x, y) => x + y, 0) - a.m.reduce((x, y) => x + y, 0)) };
 }
 function bnHist() {
@@ -3257,7 +3309,7 @@ async function loadP360(id) {
   h += card('⭐ ' + LL('Avaliações', 'Evaluations'), Object.keys(byQ).length ? '<table>' + Object.keys(byQ).map(q => { const sc = byQ[q].reduce((a, r) => a + avScore(r), 0) / byQ[q].length, c = avClass(sc); return '<tr><td>' + q + '</td><td>' + byQ[q].map(r => esc(r.avaliador) + ' ' + avScore(r).toFixed(1)).join(' · ') + '</td><td class="n"><b>' + sc.toFixed(1) + '</b></td><td><span class="st s-' + c[1] + '">' + c[0] + '</span></td><td>' + esc(byQ[q].map(r => r.acao).filter(Boolean).join(', ')) + '</td></tr>'; }).join('') + '</table>' : none, '<button class="btn sec sm" onclick="AVQ=AVQ||\'\';avForm(' + id + ')">+ ' + LL('Avaliar', 'Evaluate') + '</button>');
   /* bonus (manager only) */
   if (bn && bn.months) {
-    window._bn = bn; const cfg = bn.cfg || BN_DEF, rows = [...new Set(Object.keys(bn.months).concat(Object.keys((bn.feed && bn.feed.months) || {})))].sort().reverse().map(m => { const o = bnCalc(cfg, bn.months[m] || { totais: {}, extras: [] }, CACHE.people || [], m).per.find(z => Number(z.id) === Number(id)); return o ? [m, o, (bn.months[m] || {}).pago] : null; }).filter(Boolean);
+    window._bn = bn; rows = [...new Set(Object.keys(bn.months).concat(Object.keys((bn.feed && bn.feed.months) || {})))].sort().reverse().map(m => { const C_ = bnCalc(bnCfg(m), bn.months[m] || { totais: {}, extras: [] }, CACHE.people || [], m), o = C_.per.concat(C_.fix).find(z => Number(z.id) === Number(id)); return o ? [m, o, (bn.months[m] || {}).pago] : null; }).filter(Boolean);
     h += card('💰 ' + LL('Bónus e pagamentos externos', 'Bonus and external payments') + ' 🔒', rows.length ? '<table>' + rows.map(r => '<tr><td>' + r[0] + '</td><td class="muted">' + esc([...new Set(r[1].why)].join(' · ')) + '</td><td class="n"><b>' + money(r[1].total) + '</b></td><td>' + (r[2] ? '<span class="st s-ok">' + LL('Pago', 'Paid') + '</span>' : '<span class="st s-chk">' + LL('Por pagar', 'Unpaid') + '</span>') + '</td></tr>').join('') + '</table>' : none);
   }
   box.innerHTML = '<h3 style="margin:4px 14px 8px">📇 ' + LL('Ficha completa', 'Full record') + '</h3>' + h;
