@@ -3142,6 +3142,10 @@ async function avForm(id, rid, grp) {
     el.innerHTML = '📊 ' + fmtDY(rg.from) + ' → ' + fmtDY(rg.to) + ': ' + q.worked + '/' + q.due + ' ' + LL('dias', 'days') + ' · ' + LL('faltas injustificadas', 'unjustified absences') + ' <b>' + q.unj + '</b> · ' + LL('atrasos', 'late') + ' <b>' + q.lateAdjN + '</b> (' + hmin(q.lateAdjMin) + ') · ' + LL('sem picagem', 'no punch') + ' ' + (q.noPunch || 0) + ' · ' + LL('só uma picagem', 'single punch') + ' ' + q.onePunch +
       '<br>' + LL('Sugestão: pontualidade', 'Suggested: punctuality') + ' <b>' + sp + '</b>, ' + LL('assiduidade', 'attendance') + ' <b>' + sa + '</b>';
     if (!x.id) { const a1 = document.getElementById('av_pon'), a2 = document.getElementById('av_ass'); if (a1 && !a1.value) a1.value = String(sp); if (a2 && !a2.value) a2.value = String(sa); avLive(); }
+    /* v88: infractions of the quarter (archived ones left out) feed the Disciplina item */
+    try { if (typeof INF === 'undefined' || !INF || !INF.rows) INF = await call('infracoes'); const L = INF.rows.filter(z => Number(z.emp_id) === Number(id) && z.estado !== 'Arquivada' && String(z.data || '') >= rg.from && String(z.data || '') <= rg.to), sd = L.length === 0 ? 2 : L.length === 1 ? 1 : 0;
+      el.innerHTML += ' · ' + LL('infrações no trimestre', 'infractions this quarter') + ' <b>' + L.length + '</b>' + (L.length ? ' (' + L.map(z => esc(z.tipo || '') + ' ' + fmtD(z.data)).join(', ') + ')' : '') + ' → ' + LL('disciplina', 'discipline') + ' <b>' + sd + '</b>';
+      if (!x.id) { const a3 = document.getElementById('av_dis'); if (a3 && !a3.value) { a3.value = String(sd); avLive(); } } } catch (e) {}
   } catch (e) { const el = document.getElementById('av_facts'); if (el) el.textContent = ''; }
 }
 function avNotas() { const n = {}; document.querySelectorAll('.av-q').forEach(e => { if (e.value !== '') n[e.dataset.k] = e.value === 'na' ? 'na' : Number(e.value); }); return n; }
