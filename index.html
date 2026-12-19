@@ -1424,6 +1424,8 @@ function reqSummary(r) {
 function readDoc(input) {
   return new Promise((res, rej) => {
     const f = input.files && input.files[0]; if (!f) return rej(t('photo'));
+    const bad = LL('Este ficheiro não é uma foto nem um PDF («' + f.name + '»). Envie a foto do documento original (ou um PDF digitalizado) — ficheiros Word / Excel não são aceites.', 'This file is not a photo or a PDF («' + f.name + '»). Send the photo of the original document (or a scanned PDF) — Word / Excel files are not accepted.');
+    if (f.type !== 'application/pdf' && !/^image\//.test(f.type) && !/\.(jpe?g|png|webp|gif|bmp|heic|pdf)$/i.test(f.name)) { input.value = ''; return rej(bad); }
     if (f.type === 'application/pdf') {
       if (f.size > 8e6) return rej('PDF > 8 MB');
       const fr = new FileReader(); fr.onload = () => res({ mime: 'application/pdf', b64: String(fr.result).split(',')[1] }); fr.onerror = rej; fr.readAsDataURL(f); return;
@@ -1433,8 +1435,8 @@ function readDoc(input) {
       const max = 1600, sc = Math.min(1, max / Math.max(img.width, img.height));
       const c = document.createElement('canvas'); c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      res({ mime: 'image/jpeg', b64: c.toDataURL('image/jpeg', 0.75).split(',')[1] }); }; img.onerror = rej; img.src = fr.result; };
-    fr.onerror = rej; fr.readAsDataURL(f);
+      res({ mime: 'image/jpeg', b64: c.toDataURL('image/jpeg', 0.75).split(',')[1] }); }; img.onerror = () => { input.value = ''; rej(/\.heic$/i.test(f.name) ? LL('Foto HEIC (iPhone) não abre neste computador — envie a foto em JPG ou tire-a pelo telemóvel na app.', 'HEIC photo (iPhone) does not open on this computer — send it as JPG or take it with the phone in the app.') : bad); }; img.src = fr.result; };
+    fr.onerror = () => rej(LL('Não consegui ler o ficheiro', 'Could not read the file')); fr.readAsDataURL(f);
   });
 }
 
