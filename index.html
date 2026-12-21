@@ -457,7 +457,7 @@ const coCode = ent => { const s = String(ent || '').trim(); return /^cpcm/i.test
 const coLogo = (ent, h) => { const c = coCode(ent); return c ? '<img class="colg" src="' + LOGO[c] + '" alt="" style="height:' + (h || 16) + 'px">' : ''; };
 async function render() {
   try {
-    if (!REL_BG && window.KEY) setTimeout(relBackground, 5000);
+    if (!REL_BG && (window.KEY || window.V2) && window.ROLE !== 'assistant') setTimeout(relBackground, 5000);
     if (!window._hrBg && (window.KEY || window.V2) && window.ROLE !== 'assistant') { window._hrBg = 1; setTimeout(hrAlertsBg, 7000); }
     if (VIEW === 'today') return (DAY2 && DAY2 > DAY) ? renderRange(await need('range', { from: DAY, to: DAY2 })) : renderDay(await need('day', { date: DAY }));
     if (VIEW === 'grid') { if (!G.from) { const m = await need('month'); G.from = m.from; G.to = m.to < todayStr() ? m.to : todayStr(); } return renderGrid(await need('range', { from: G.from, to: G.to })); }
