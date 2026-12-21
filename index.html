@@ -355,11 +355,22 @@ const stOpts = (list, sel) => list.map(s => '<option value="' + esc(s) + '"' + (
 
 let VIEW = window.ROLE === 'assistant' ? 'req' : 'today', CACHE = {}, F = { dept: 'all', q: '', flags: false }, DAY = todayStr(), DAY2 = '', G = { from: '', to: '' }, DR = { from: '', to: '' }, NEWP = [];
 
+/* read-only actions: the same call already on its way is shared, and a busy server (546 / 5xx) is retried once */
+const CALL_READ = /^(requests|people|person|month|day|range|today|payroll|leaves|balances|loans|docs|analytics|meta|holidays|settings|lists|histLog|punches|otMeta|aMeta|aMine|aUsers|ver|requestFile|docFile)$/;
+const CALL_FLY = {};
 function call(action, p) {
   const P = Object.assign({}, p || {}, { key: window.KEY || '', user: (window.ASSIST || {}).user || '', pin: (window.ASSIST || {}).pin || '' });
-  if (window.V2) { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 45000);
-    return fetch(window.V2.url + '?a=' + encodeURIComponent(action), { method: 'POST', signal: ac.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: window.V2.token, action: action, p: P }) })
-    .then(r => { clearTimeout(tm); return r.json(); }).catch(() => { throw (LANG === 'pt' ? 'Sem ligação — tente de novo' : 'No connection — try again'); }).then(d => { if (d && d.error) throw d.error; return d; }); }
+  if (window.V2) {
+    const rd = CALL_READ.test(action) || (/^(infracoes|relmed)$/.test(action) && /^(|bnGet|avList|acGet|fpGet|rcList|lvNoDoc|lvAlerts|absRank|pend|status)$/.test(String((p || {}).op || '')));
+    const fk = rd ? action + '|' + JSON.stringify(p || {}) : null; if (fk && CALL_FLY[fk]) return CALL_FLY[fk];
+    const once = () => { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 45000);
+      return fetch(window.V2.url + '?a=' + encodeURIComponent(action), { method: 'POST', signal: ac.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: window.V2.token, action: action, p: P }) })
+        .then(r => { clearTimeout(tm); if (!r.ok && r.status !== 400 && r.status !== 401 && r.status !== 403) { const e = new Error('busy'); e.busy = true; throw e; } return r.json(); }, () => { clearTimeout(tm); throw new Error('net'); }); };
+    const pr = once().catch(e => rd ? new Promise(ok => setTimeout(ok, 900)).then(once) : Promise.reject(e))
+      .catch(e => { throw (e && e.busy ? (LANG === 'pt' ? 'O servidor está ocupado — tente de novo daqui a uns segundos' : 'The server is busy — try again in a few seconds') : (LANG === 'pt' ? 'Sem ligação — tente de novo' : 'No connection — try again')); })
+      .then(d => { if (d && d.error) throw d.error; if (d && d.code && d.message && !d.rows && rd) throw (LANG === 'pt' ? 'O servidor está ocupado — tente de novo' : 'The server is busy — try again'); return d; })
+      .finally(() => { if (fk) delete CALL_FLY[fk]; });
+    if (fk) CALL_FLY[fk] = pr; return pr; }
   return new Promise((res, rej) => google.script.run
     .withSuccessHandler(s => { const d = JSON.parse(s); d && d.error ? rej(d.error) : res(d); })
     .withFailureHandler(e => rej(e && e.message || e)).api(action, P));
