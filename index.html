@@ -1450,7 +1450,7 @@ function reqSummary(r) {
 }
 
 /* ---------- File → compressed base64 ---------- */
-function readDoc(input) {
+function readDoc(input, maxPx) {
   return new Promise((res, rej) => {
     const f = input.files && input.files[0]; if (!f) return rej(t('photo'));
     const bad = LL('Este ficheiro não é uma foto nem um PDF («' + f.name + '»). Envie a foto do documento original (ou um PDF digitalizado) — ficheiros Word / Excel não são aceites.', 'This file is not a photo or a PDF («' + f.name + '»). Send the photo of the original document (or a scanned PDF) — Word / Excel files are not accepted.');
@@ -1461,10 +1461,10 @@ function readDoc(input) {
     }
     const fr = new FileReader();
     fr.onload = () => { const img = new Image(); img.onload = () => {
-      const max = 1600, sc = Math.min(1, max / Math.max(img.width, img.height));
+      const max = maxPx || 1600, sc = Math.min(1, max / Math.max(img.width, img.height));
       const c = document.createElement('canvas'); c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      res({ mime: 'image/jpeg', b64: c.toDataURL('image/jpeg', 0.75).split(',')[1] }); }; img.onerror = () => { input.value = ''; rej(/\.heic$/i.test(f.name) ? LL('Foto HEIC (iPhone) não abre neste computador — envie a foto em JPG ou tire-a pelo telemóvel na app.', 'HEIC photo (iPhone) does not open on this computer — send it as JPG or take it with the phone in the app.') : bad); }; img.src = fr.result; };
+      res({ mime: 'image/jpeg', b64: c.toDataURL('image/jpeg', maxPx ? 0.85 : 0.75).split(',')[1] }); }; img.onerror = () => { input.value = ''; rej(/\.heic$/i.test(f.name) ? LL('Foto HEIC (iPhone) não abre neste computador — envie a foto em JPG ou tire-a pelo telemóvel na app.', 'HEIC photo (iPhone) does not open on this computer — send it as JPG or take it with the phone in the app.') : bad); }; img.src = fr.result; };
     fr.onerror = () => rej(LL('Não consegui ler o ficheiro', 'Could not read the file')); fr.readAsDataURL(f);
   });
 }
@@ -4641,22 +4641,22 @@ function promoPeriod() { const m = CACHE.month || {}; return [m.from || '', m.to
 function promoSheetForm() {
   const pr = promoPeriod();
   document.getElementById('promoBox').innerHTML = '<div class="inline" style="flex-wrap:wrap"><label>' + t('from') + ' <input type="date" id="pr_a" value="' + pr[0] + '"></label><label>' + t('to') + ' <input type="date" id="pr_b" value="' + pr[1] + '"></label>' +
-    '<input type="file" id="pr_f" accept="image/*,application/pdf"><button class="btn" id="pr_go" onclick="promoRead()">' + LL('Ler com IA', 'Read with AI') + '</button><button class="btn sec" onclick="document.getElementById(\'promoBox\').innerHTML=\'\'">' + t('cancel') + '</button></div>' +
+    '<input type="file" id="pr_f" accept="image/*,application/pdf"><button class="btn" id="pr_go" onclick="promoRead()">' + LL('Ler com IA', 'Read with AI') + '</button><button class="btn sec" onclick="promoRead(true)">' + LL('Anexar e preencher à mão', 'Attach and fill by hand') + '</button><button class="btn sec" onclick="document.getElementById(\'promoBox\').innerHTML=\'\'">' + t('cancel') + '</button></div>' +
     '<div class="muted" style="padding:0 14px 8px;font-size:13px">' + LL('Foto nítida da folha inteira (uma folha por promotora). A IA propõe; você confirma ou corrige cada dia antes de gravar.', 'Sharp photo of the whole sheet (one sheet per promotora). The AI proposes; you confirm or correct each day before saving.') + '</div>';
 }
-async function promoRead() {
+async function promoRead(manual) {
   const btn = document.getElementById('pr_go'); let file;
-  try { file = await readDoc(document.getElementById('pr_f')); } catch (e) { return toast(String(e)); }
+  try { file = await readDoc(document.getElementById('pr_f'), 2400); } catch (e) { return toast(String(e)); }
   const from = val('pr_a'), to = val('pr_b'); if (!from || !to || to < from) return toast(LL('Período inválido', 'Invalid period'));
   btn.disabled = true; btn.textContent = LL('A ler…', 'Reading…');
   try {
-    const r = await call('infracoes', { op: 'promoRead', id: CUR.p.id, from, to, file });
+    const r = await call('infracoes', { op: 'promoRead', id: CUR.p.id, from, to, file, manual: !!manual });
     window._pr = r;
     document.getElementById('promoBox').innerHTML = promoReviewHtml(r, CUR.p.nome, 'promoSave(true)');
   } catch (e) { toast(String(e)); btn.disabled = false; btn.textContent = LL('Ler com IA', 'Read with AI'); }
 }
 function promoReviewHtml(r, nomeApp, saveCall, saveLabel) {
-    const warn = (r.nome && nomeApp && r.nome.toLowerCase().split(' ')[0] !== nomeApp.toLowerCase().split(' ')[0] ? '<div class="err" style="margin:6px 14px">⚠ ' + LL('O nome na folha («' + esc(r.nome) + '») parece diferente — confirme que é a folha certa.', 'The name on the sheet («' + esc(r.nome) + '») looks different — check it is the right sheet.') + '</div>' : '') +
+    const warn = (r.aiFail ? '<div class="err" style="margin:6px 14px">⚠ ' + LL('A IA não conseguiu ler esta folha (' + esc(r.aiFail) + '). A foto ficou anexada: marque à mão só os dias diferentes de «Presente» e envie.', 'The AI could not read this sheet (' + esc(r.aiFail) + '). The photo is attached: mark by hand only the days that are not «Present» and send.') + '</div>' : r.manual ? '<div class="muted" style="margin:6px 14px">' + LL('Foto anexada. Todos os dias estão como «Presente» — mude só as faltas, atrasos e saídas antecipadas.', 'Photo attached. All days are «Present» — change only absences, late arrivals and early leaves.') + '</div>' : '') + (r.nome && nomeApp && r.nome.toLowerCase().split(' ')[0] !== nomeApp.toLowerCase().split(' ')[0] ? '<div class="err" style="margin:6px 14px">⚠ ' + LL('O nome na folha («' + esc(r.nome) + '») parece diferente — confirme que é a folha certa.', 'The name on the sheet («' + esc(r.nome) + '») looks different — check it is the right sheet.') + '</div>' : '') +
       ((r.suspeitos || []).length ? '<div class="err" style="margin:6px 14px">⚠ ' + LL('Sinais a verificar: ', 'Signs to check: ') + r.suspeitos.map(esc).join(' · ') + '</div>' : '') +
       (r.legibilidade === 'ma' ? '<div class="err" style="margin:6px 14px">⚠ ' + LL('Folha pouco legível — confirme dia a dia.', 'Sheet hard to read — check day by day.') + '</div>' : '');
     return warn + '<table><tr><th>' + t('date') + '</th><th>' + LL('Horas na folha', 'Times on sheet') + '</th><th>' + LL('Cliente', 'Client') + '</th><th>' + LL('Assinado', 'Signed') + '</th><th>' + LL('Estado', 'Status') + '</th><th>' + LL('Justificação / nota', 'Justification / note') + '</th></tr>' +
@@ -4679,20 +4679,20 @@ function renderPromoAssist(head) {
     '<div class="muted" style="padding:0 14px 8px;font-size:13px">' + LL('Escolha a promotora, tire uma foto nítida da folha inteira (assinada pelo cliente) e carregue em «Ler com IA». Confirme ou corrija cada dia, escreva a justificação das faltas e envie — o Moussa aprova em Aprovações.', 'Pick the promotora, take a sharp photo of the whole sheet (signed by the client) and press «Read with AI». Confirm or correct each day, write the justification of absences and send — Moussa approves in Approvals.') + '</div>' +
     '<div class="inline" style="flex-wrap:wrap"><select id="pa_w"><option value="">— ' + LL('Promotora', 'Promotora') + ' —</option>' + L.map(p => '<option value="' + p.id + '">' + p.id + ' · ' + esc(p.nome) + '</option>').join('') + '</select>' +
     '<label>' + t('from') + ' <input type="date" id="pr_a" value="' + pr[0] + '"></label><label>' + t('to') + ' <input type="date" id="pr_b" value="' + pr[1] + '"></label>' +
-    '<input type="file" id="pr_f" accept="image/*,application/pdf"><button class="btn" id="pr_go" onclick="promoAssistRead()">' + LL('Ler com IA', 'Read with AI') + '</button></div><div id="promoBox"></div></div>';
+    '<input type="file" id="pr_f" accept="image/*,application/pdf"><button class="btn" id="pr_go" onclick="promoAssistRead()">' + LL('Ler com IA', 'Read with AI') + '</button><button class="btn sec" id="pr_man" onclick="promoAssistRead(true)">' + LL('Anexar e preencher à mão', 'Attach and fill by hand') + '</button></div><div id="promoBox"></div></div>';
 }
-async function promoAssistRead() {
+async function promoAssistRead(manual) {
   const id = Number(val('pa_w')); if (!id) return toast(LL('Escolha a promotora', 'Choose the promotora'));
-  const btn = document.getElementById('pr_go'); let file;
-  try { file = await readDoc(document.getElementById('pr_f')); } catch (e) { return toast(String(e)); }
+  const btn = document.getElementById(manual ? 'pr_man' : 'pr_go'), lbl = btn.textContent; let file;
+  try { file = await readDoc(document.getElementById('pr_f'), 2400); } catch (e) { return toast(String(e)); }
   const from = val('pr_a'), to = val('pr_b'); if (!from || !to || to < from) return toast(LL('Período inválido', 'Invalid period'));
   btn.disabled = true; btn.textContent = LL('A ler…', 'Reading…');
   try {
-    const r = await call('aPromoRead', { id, from, to, file }); window._pr = r; window._prId = id;
+    const r = await call('aPromoRead', { id, from, to, file, manual: !!manual }); window._pr = r; window._prId = id;
     const p = ((window._meta || {}).people || []).find(x => x.id === id) || {};
     document.getElementById('promoBox').innerHTML = promoReviewHtml(r, p.nome || '', 'promoAssistSend()', LL('Enviar para aprovação', 'Send for approval'));
   } catch (e) { toast(String(e)); }
-  btn.disabled = false; btn.textContent = LL('Ler com IA', 'Read with AI');
+  btn.disabled = false; btn.textContent = lbl;
 }
 async function promoAssistSend() {
   const days = promoCollect();
