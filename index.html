@@ -163,14 +163,20 @@ try { Object.keys(localStorage).filter(k => /^sb-.*-auth-token$/.test(k) || k ==
 const sbc = supabase.createClient(SB_URL, SB_PK, { auth: { persistSession: true, autoRefreshToken: true, storage: window.sessionStorage } });
 let TOK = '', STARTED = false;
 sbc.auth.onAuthStateChange((ev, s) => { TOK = s ? s.access_token : ''; if (ev === 'SIGNED_OUT' && STARTED) location.reload(); });
-/* the pass lasts 1 hour: renew it BEFORE a call when it is about to expire (after the PC slept, an old pass made every screen wait ~20 s and then fail) */
-let TOK_P = null;
+/* the pass lasts 1 hour. The login library renews it by itself; before a call we only read the current pass (no forced renewal —
+   forcing it made several calls fight over the renewal and sign the user out). If the server still says "expired", renew once and resend. */
+let TOK_P = null, TOK_R = null;
 function freshTok() {
   if (TOK_P) return TOK_P;
-  TOK_P = (async () => { try { const { data } = await sbc.auth.getSession(); const ss = data && data.session; if (!ss) return TOK;
-      if (!ss.expires_at || ss.expires_at * 1000 - Date.now() < 120000) { const r = await sbc.auth.refreshSession(); if (r && r.data && r.data.session) TOK = r.data.session.access_token; }
-      else TOK = ss.access_token; } catch (e) {} return TOK; })().finally(() => { setTimeout(() => { TOK_P = null; }, 0); });
+  TOK_P = sbc.auth.getSession().then(r => { const ss = r && r.data && r.data.session; if (ss && ss.access_token) TOK = ss.access_token; return TOK; }, () => TOK)
+    .finally(() => { TOK_P = null; });
   return TOK_P;
+}
+function renewTok() {
+  if (TOK_R) return TOK_R;
+  TOK_R = sbc.auth.refreshSession().then(r => { const ss = r && r.data && r.data.session; if (ss && ss.access_token) TOK = ss.access_token; return !!(ss && ss.access_token); }, () => false)
+    .finally(() => { setTimeout(() => { TOK_R = null; }, 5000); });
+  return TOK_R;
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && STARTED) freshTok(); });
 function showLogin(err) { document.getElementById('login').style.display = 'flex'; document.getElementById('lg_err').textContent = err || ''; }
@@ -376,7 +382,9 @@ function call(action, p) {
     const once = () => (typeof freshTok === 'function' ? freshTok() : Promise.resolve()).then(() => { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 45000);
       return fetch(window.V2.url + '?a=' + encodeURIComponent(action), { method: 'POST', signal: ac.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: window.V2.token, action: action, p: P }) })
         .then(r => { clearTimeout(tm); if (!r.ok && r.status !== 400 && r.status !== 401 && r.status !== 403) { const e = new Error('busy'); e.busy = true; throw e; } return r.json(); }, () => { clearTimeout(tm); throw new Error('net'); }); });
+    const EXP = /Sess(ão|ion) expir/i;
     const pr = once().catch(e => rd ? new Promise(ok => setTimeout(ok, 900)).then(once) : Promise.reject(e))
+      .then(d => (d && d.error && EXP.test(String(d.error)) && TOK) ? renewTok().then(ok => ok ? once() : d) : d)
       .catch(e => { throw (e && e.busy ? (LANG === 'pt' ? 'O servidor está ocupado — tente de novo daqui a uns segundos' : 'The server is busy — try again in a few seconds') : (LANG === 'pt' ? 'Sem ligação — tente de novo' : 'No connection — try again')); })
       .then(d => { if (d && d.error) throw d.error; if (d && d.code && d.message && !d.rows && rd) throw (LANG === 'pt' ? 'O servidor está ocupado — tente de novo' : 'The server is busy — try again'); return d; })
       .finally(() => { if (fk) delete CALL_FLY[fk]; });
