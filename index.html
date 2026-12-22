@@ -1490,11 +1490,13 @@ async function renderAssist() {
     const reqT = meta.types.filter(x => x !== 'Salários' && !/^M:/.test(x)), canPay = meta.types.indexOf('Salários') >= 0;
     const am = meta.types.filter(x => /^M:/.test(x)).map(x => x.slice(2)); if (JSON.stringify(am) !== JSON.stringify(window._amods || [])) { window._amods = am; paintChrome(); }
     const canF = (meta.types || []).some(x => ['Justificação', 'Licença', 'Salários'].indexOf(x) >= 0); window._meta = meta;
-    const tabs = (reqT.length ? [['new', t('newReq')], ['mine', t('myReq')]] : []).concat(canF ? [['falt', '📋 ' + LL('Faltas do mês', 'Monthly absences')]] : []).concat(canPay ? [['pay', '💰 ' + LL('Salários', 'Payroll')]] : []);
+    const canPr = (meta.types || []).indexOf('Justificação') >= 0;
+    const tabs = (reqT.length ? [['new', t('newReq')], ['mine', t('myReq')]] : []).concat(canF ? [['falt', '📋 ' + LL('Faltas do mês', 'Monthly absences')]] : []).concat(canPr ? [['promo', '🧾 ' + LL('Folha das promotoras', 'Promotoras sheet')]] : []).concat(canPay ? [['pay', '💰 ' + LL('Salários', 'Payroll')]] : []);
     if (!tabs.some(x => x[0] === AV)) AV = tabs.length ? tabs[0][0] : 'none';
     const head = '<div class="bar"><b>' + t('hello') + ' ' + esc(meta.name) + '</b><div class="chips">' + tabs.map(x => '<span class="chip ' + (AV === x[0] ? 'on' : '') + '" onclick="AV=\'' + x[0] + '\';render()">' + x[1] + '</span>').join('') + '</div><span class="sp"></span><button class="btn sec sm" onclick="assistLogout()">' + t('logout') + '</button></div>';
     if (AV === 'none') { main.innerHTML = head + '<div class="card" style="padding:16px">' + LL('Ainda não tem acessos. Peça ao Moussa.', 'You have no access yet. Ask Moussa.') + '</div>'; return; }
     if (AV === 'falt') return renderFaltas(head, true);
+    if (AV === 'promo') return renderPromoAssist(head);
     if (AV === 'pay') { const d = await call('payroll', PAYP ? { periodo: PAYP } : {}); renderPay(d); main.insertAdjacentHTML('afterbegin', head); return; }
     if (AV === 'mine') {
       const mine = window._mine = await call('aMine');
@@ -4650,15 +4652,56 @@ async function promoRead() {
   try {
     const r = await call('infracoes', { op: 'promoRead', id: CUR.p.id, from, to, file });
     window._pr = r;
-    const warn = (r.nome && CUR.p.nome && r.nome.toLowerCase().split(' ')[0] !== CUR.p.nome.toLowerCase().split(' ')[0] ? '<div class="err" style="margin:6px 14px">⚠ ' + LL('O nome na folha («' + esc(r.nome) + '») parece diferente — confirme que é a folha certa.', 'The name on the sheet («' + esc(r.nome) + '») looks different — check it is the right sheet.') + '</div>' : '') +
+    document.getElementById('promoBox').innerHTML = promoReviewHtml(r, CUR.p.nome, 'promoSave(true)');
+  } catch (e) { toast(String(e)); btn.disabled = false; btn.textContent = LL('Ler com IA', 'Read with AI'); }
+}
+function promoReviewHtml(r, nomeApp, saveCall, saveLabel) {
+    const warn = (r.nome && nomeApp && r.nome.toLowerCase().split(' ')[0] !== nomeApp.toLowerCase().split(' ')[0] ? '<div class="err" style="margin:6px 14px">⚠ ' + LL('O nome na folha («' + esc(r.nome) + '») parece diferente — confirme que é a folha certa.', 'The name on the sheet («' + esc(r.nome) + '») looks different — check it is the right sheet.') + '</div>' : '') +
       ((r.suspeitos || []).length ? '<div class="err" style="margin:6px 14px">⚠ ' + LL('Sinais a verificar: ', 'Signs to check: ') + r.suspeitos.map(esc).join(' · ') + '</div>' : '') +
       (r.legibilidade === 'ma' ? '<div class="err" style="margin:6px 14px">⚠ ' + LL('Folha pouco legível — confirme dia a dia.', 'Sheet hard to read — check day by day.') + '</div>' : '');
-    document.getElementById('promoBox').innerHTML = warn + '<table><tr><th>' + t('date') + '</th><th>' + LL('Horas na folha', 'Times on sheet') + '</th><th>' + LL('Cliente', 'Client') + '</th><th>' + LL('Assinado', 'Signed') + '</th><th>' + LL('Estado', 'Status') + '</th><th>' + LL('Justificação / nota', 'Justification / note') + '</th></tr>' +
+    return warn + '<table><tr><th>' + t('date') + '</th><th>' + LL('Horas na folha', 'Times on sheet') + '</th><th>' + LL('Cliente', 'Client') + '</th><th>' + LL('Assinado', 'Signed') + '</th><th>' + LL('Estado', 'Status') + '</th><th>' + LL('Justificação / nota', 'Justification / note') + '</th></tr>' +
       r.dias.map((x, i) => x.st === 'Feriado' ? '<tr class="muted"><td>' + fmtDY(x.data) + '</td><td colspan="5">' + LL('Feriado', 'Holiday') + '</td></tr>' :
         '<tr' + (/Falta/.test(x.st) ? ' style="background:#fdecea"' : /Atraso|Saída/.test(x.st) ? ' style="background:#fff7e0"' : '') + '><td>' + fmtDY(x.data) + '</td><td style="white-space:nowrap">' + esc(x.horas) + (x.late ? '<br><small>' + x.late + ' min ' + LL('atraso', 'late') + '</small>' : '') + (x.early ? '<br><small>' + x.early + ' min ' + LL('antes', 'early') + '</small>' : '') + '</td><td>' + esc(x.cliente) + '</td><td>' + (x.assinado ? '✓' : '<b style="color:#c62828">✗</b>') + '</td>' +
         '<td><select id="prs_' + i + '">' + prStOpts(x.st === 'Atraso e saída antecipada' ? 'Saída antecipada' : x.st) + '</select></td><td><input id="prm_' + i + '" value="' + esc(x.obs || '') + '" style="width:100%"></td></tr>').join('') + '</table>' +
-      '<div class="act"><button class="btn sec" onclick="document.getElementById(\'promoBox\').innerHTML=\'\'">' + t('cancel') + '</button><button class="btn" onclick="promoSave(true)">' + LL('Gravar os dias', 'Save the days') + '</button></div>';
-  } catch (e) { toast(String(e)); btn.disabled = false; btn.textContent = LL('Ler com IA', 'Read with AI'); }
+      '<div class="act"><button class="btn sec" onclick="document.getElementById(\'promoBox\').innerHTML=\'\'">' + t('cancel') + '</button><button class="btn" onclick="' + saveCall + '">' + (saveLabel || LL('Gravar os dias', 'Save the days')) + '</button></div>';
+}
+function promoCollect() {
+  const r = window._pr || {}, days = [];
+  (r.dias || []).forEach((x, i) => { const el = document.getElementById('prs_' + i); if (!el) return; const st = el.value;
+    days.push({ data: x.data, st, late: st === 'Atraso' || st === 'Saída antecipada' ? x.late : 0, early: st === 'Saída antecipada' ? x.early : 0, cliente: x.cliente, motivo: val('prm_' + i) }); });
+  return days;
+}
+/* assistant (Yorna): read a promotora's sheet and send the days for approval */
+function promoAssistPeriod() { const d = new Date(), y = d.getFullYear(), m = d.getMonth(), day = d.getDate(); const a = day >= 26 ? new Date(y, m, 26, 12) : new Date(y, m - 1, 26, 12), b = new Date(a.getFullYear(), a.getMonth() + 1, 25, 12); return [a.toISOString().slice(0, 10), b.toISOString().slice(0, 10)]; }
+function renderPromoAssist(head) {
+  const L = ((window._meta || {}).people || []).filter(p => p.dept === 'Promotoras' && !/k\s*import/i.test(String(p.ent || ''))).sort((a, b) => a.id - b.id), pr = promoAssistPeriod();
+  document.getElementById('main').innerHTML = head + '<div class="card" style="margin:12px 14px"><h3>📋 ' + LL('Folha de presença das promotoras', 'Promotoras presence sheet') + '</h3>' +
+    '<div class="muted" style="padding:0 14px 8px;font-size:13px">' + LL('Escolha a promotora, tire uma foto nítida da folha inteira (assinada pelo cliente) e carregue em «Ler com IA». Confirme ou corrija cada dia, escreva a justificação das faltas e envie — o Moussa aprova em Aprovações.', 'Pick the promotora, take a sharp photo of the whole sheet (signed by the client) and press «Read with AI». Confirm or correct each day, write the justification of absences and send — Moussa approves in Approvals.') + '</div>' +
+    '<div class="inline" style="flex-wrap:wrap"><select id="pa_w"><option value="">— ' + LL('Promotora', 'Promotora') + ' —</option>' + L.map(p => '<option value="' + p.id + '">' + p.id + ' · ' + esc(p.nome) + '</option>').join('') + '</select>' +
+    '<label>' + t('from') + ' <input type="date" id="pr_a" value="' + pr[0] + '"></label><label>' + t('to') + ' <input type="date" id="pr_b" value="' + pr[1] + '"></label>' +
+    '<input type="file" id="pr_f" accept="image/*,application/pdf"><button class="btn" id="pr_go" onclick="promoAssistRead()">' + LL('Ler com IA', 'Read with AI') + '</button></div><div id="promoBox"></div></div>';
+}
+async function promoAssistRead() {
+  const id = Number(val('pa_w')); if (!id) return toast(LL('Escolha a promotora', 'Choose the promotora'));
+  const btn = document.getElementById('pr_go'); let file;
+  try { file = await readDoc(document.getElementById('pr_f')); } catch (e) { return toast(String(e)); }
+  const from = val('pr_a'), to = val('pr_b'); if (!from || !to || to < from) return toast(LL('Período inválido', 'Invalid period'));
+  btn.disabled = true; btn.textContent = LL('A ler…', 'Reading…');
+  try {
+    const r = await call('aPromoRead', { id, from, to, file }); window._pr = r; window._prId = id;
+    const p = ((window._meta || {}).people || []).find(x => x.id === id) || {};
+    document.getElementById('promoBox').innerHTML = promoReviewHtml(r, p.nome || '', 'promoAssistSend()', LL('Enviar para aprovação', 'Send for approval'));
+  } catch (e) { toast(String(e)); }
+  btn.disabled = false; btn.textContent = LL('Ler com IA', 'Read with AI');
+}
+async function promoAssistSend() {
+  const days = promoCollect();
+  if (days.some(x => /justificada|Dispensa|Baixa/.test(x.st) && !String(x.motivo || '').trim())) return toast(LL('Escreva a justificação de cada falta justificada', 'Write the justification of each justified absence'));
+  try {
+    const r = await call('aPromoSave', { id: window._prId, doc: (window._pr || {}).doc || '', days });
+    toast(LL('Enviado para aprovação: Nº ' + r.pedidos.join(', '), 'Sent for approval: Nº ' + r.pedidos.join(', ')));
+    document.getElementById('promoBox').innerHTML = '<div class="ok" style="margin:10px 14px">✓ ' + LL('Enviado — pedidos Nº ' + r.pedidos.join(', ') + '. Aparecem em «Os meus pedidos».', 'Sent — requests Nº ' + r.pedidos.join(', ') + '. They show in «My requests».') + '</div>';
+  } catch (e) { toast(String(e)); }
 }
 function promoManualForm() {
   const pr = promoPeriod();
@@ -4671,11 +4714,7 @@ function promoManualForm() {
 function ymdNow() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 async function promoSave(fromSheet) {
   let days = [], doc = '';
-  if (fromSheet) {
-    const r = window._pr || {}; doc = r.doc || '';
-    r.dias.forEach((x, i) => { const el = document.getElementById('prs_' + i); if (!el) return; const st = el.value;
-      days.push({ data: x.data, st, late: st === 'Atraso' || st === 'Saída antecipada' ? x.late : 0, early: st === 'Saída antecipada' ? x.early : 0, cliente: x.cliente, motivo: val('prm_' + i) }); });
-  } else {
+  if (fromSheet) { doc = (window._pr || {}).doc || ''; days = promoCollect(); } else {
     const a = val('pm_a'), b = val('pm_b') || a, st = val('pm_s'), mn = Number(val('pm_min')) || 0;
     if (!a || b < a) return toast(LL('Datas inválidas', 'Invalid dates'));
     if (/justificada|Dispensa|Baixa/.test(st) && !val('pm_m').trim()) return toast(LL('Escreva a justificação', 'Write the justification'));
