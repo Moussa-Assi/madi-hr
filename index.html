@@ -2803,11 +2803,12 @@ function renderLeaveByMonth(head, L, hol) {
 
 /* ====================== v74 Bonus (owner only) ====================== */
 /* bonus rules — base (until 2026-11) + versions that start in a given month. Antonieta (601) is not a helper. Carmina has no fixed bonus.
-   2026-12: Luisa and Carmina separated, each her own group (100%). 2027-01: Punhane leaves — the whole 10% of Equipa 2 goes to Gentil. */
+   2026-12: Luisa and Carmina separated, each her own group (100%). 2027-01: Punhane leaves — the whole 10% of Equipa 2 goes to Gentil.
+   Punhane's history is under the archive ID 90320 (ID 320 = Selvino from 16/12/2026). Mariam left 19/12/2026: no fixed bonus from 2027-01. */
 const BN_E1 = { nome: 'Equipa 1', membros: [{ id: 111, nome: 'Laila Won', cx: 'Laila' }, { id: 116, nome: 'Raquel Mascarenhas', cx: 'Samira' }, { id: 101, nome: 'Cintia Ahmed', cx: 'Cintia' }], pct: 90,
   apoio: { modo: 'igual', pessoas: [{ id: 600 }, { id: 602 }, { id: 603 }, { id: 604 }] } };
 const BN_E2 = { nome: 'Equipa 2', membros: [{ id: 102, nome: 'Cristina Cumbane', cx: 'Cristina' }, { id: 114, nome: 'Rosa Massango', cx: 'Rosa' }], pct: 90,
-  apoio: { modo: 'pct', pessoas: [{ id: 310, nome: 'Gentil Francisco', pct: 70 }, { id: 320, nome: 'Punhane Dlhovo', pct: 30 }] } };
+  apoio: { modo: 'pct', pessoas: [{ id: 310, nome: 'Gentil Francisco', pct: 70 }, { id: 90320, nome: 'Punhane Dlhovo', pct: 30 }] } };
 const BN_LU = { nome: 'Luisa', membros: [{ id: 113, nome: 'Luisa Conjo', cx: 'Luisa' }], pct: 100 };
 const BN_CA = { nome: 'Carmina', membros: [{ id: 103, nome: 'Carmina Macamo', cx: 'Carmina' }], pct: 100 };
 const BN_DEF = { unit: 650000, per: 6500,
@@ -2815,7 +2816,8 @@ const BN_DEF = { unit: 650000, per: 6500,
   fixos: [{ id: 123, valor: 5000 }, { id: 107, valor: 5000 }, { id: 125, valor: 3000 }, { id: 209, valor: 5000 }],
   versoes: [
     { de: '2026-12', groups: [BN_E1, BN_E2, BN_LU, BN_CA] },
-    { de: '2027-01', groups: [BN_E1, Object.assign({}, BN_E2, { apoio: { modo: 'pct', pessoas: [{ id: 310, nome: 'Gentil Francisco', pct: 100 }] } }), BN_LU, BN_CA] }] };
+    { de: '2027-01', groups: [BN_E1, Object.assign({}, BN_E2, { apoio: { modo: 'pct', pessoas: [{ id: 310, nome: 'Gentil Francisco', pct: 100 }] } }), BN_LU, BN_CA],
+      fixos: [{ id: 123, valor: 5000 }, { id: 107, valor: 5000 }, { id: 209, valor: 5000 }] }] };
 /* rules in force for a month: saved rules (or the default) + the last version that started on or before that month */
 function bnCfg(mk) {
   const c = (window._bn && window._bn.cfg) || BN_DEF, vs = (c.versoes || BN_DEF.versoes || []).filter(v => v.de <= (mk || BNM)).sort((a, b) => a.de < b.de ? -1 : 1), v = vs[vs.length - 1];
