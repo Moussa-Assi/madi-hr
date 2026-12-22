@@ -738,7 +738,7 @@ async function openPerson(id, focusDate) {
         [t('salary'), p.sal ? Number(p.sal).toLocaleString('pt-PT') : t('none')], [t('days'), (s.worked || 0) + '/' + (s.due || 0)], [t('absences'), s.abs || 0], [t('lateMin'), s.lateM || 0], [t('earlyMin'), s.earlyM || 0], [t('checkN'), s.chk || 0]]
         .map(x => '<div><small>' + x[0] + '</small>' + esc(x[1]) + '</div>').join('') + '</div>' +
       (p.notas ? '<div class="info"><div style="grid-column:1/-1"><small>' + t('notes') + '</small>' + esc(p.notas) + '</div></div>' : '') +
-      docsCard(d.docs || []) +
+      docsCard(d.docs || []) + (isPromoC(p) && window.ROLE !== 'assistant' ? promoCard(p, days) : '') +
       (d.licencas.length ? '<div class="card" style="margin:0 14px 12px"><h3>' + t('leaves') + '</h3><table><tr><th>' + t('type') + '</th><th>' + t('from') + '</th><th>' + t('to') + '</th><th></th></tr>' +
         d.licencas.map(l => '<tr><td>' + stTag(l[0]) + '</td><td>' + fmtDY(l[1]) + '</td><td>' + (l[2] ? fmtDY(l[2]) : '<span class="muted">' + t('open') + '</span>') +
           '</td><td><button class="btn sec sm" onclick="endForm(' + l[4] + ',\'' + (l[2] || '') + '\')">' + t('setEnd') + '</button></td></tr>').join('') + '</table></div>' : '') +
@@ -4618,8 +4618,76 @@ document.head.insertAdjacentHTML('beforeend', '<style>.alist{margin:0;padding:8p
 const folgaName = v => { const i = WD_PT.indexOf(v); return i >= 0 ? T[LANG].wdNames[i] : (v || t('none')); };
 const prName = v => v === 'Padrão' ? t('prStd') : v === 'Gallery' ? t('prGal') : t('prAuto');
 const DOC_ST = { exp: ['bad', 'dExp'], soon: ['late', 'dSoon'], ok: ['ok', 'dOk'], none: ['off', 'dNoExp'] };
-const isDriverC = f => /^drv$|motor|driver|condutor/i.test(String(f || '').trim());
+const isDriverC = f => /^(mot|drv)\b|\bmotorista\b|\bdriver\b|\bcondutor\b/i.test(String(f || '').trim());   // code MOT/DRV or the word itself — not 'proMOTORa'
 const isLicenceC = tp => /carta|licen|driv/i.test(String(tp || ''));
+
+/* ---------- v94 Promotoras (no clock): presence sheet read by AI, or absences / justifications typed by hand ---------- */
+const isPromoC = p => p && p.dept === 'Promotoras' && String(p.hor) === 'Sem relógio' && !/k\s*import/i.test(String(p.ent || ''));
+const PR_ST = [['Presente', 'Present'], ['Atraso', 'Late'], ['Saída antecipada', 'Left early'], ['Falta', 'Absent'], ['Falta justificada', 'Justified absence'], ['Dispensa', 'Time off (dispensa)'], ['Baixa médica', 'Sick leave'], ['Folga', 'Day off'], ['Sem vencimento', 'Unpaid leave']];
+const prStOpts = v => PR_ST.map(x => '<option value="' + x[0] + '"' + (x[0] === v ? ' selected' : '') + '>' + LL(x[0], x[1]) + '</option>').join('');
+function promoCard(p, days) {
+  const bad = (days || []).filter(r => /Falta|Dispensa|Baixa|Atraso|Saída antecipada|Sem vencimento/.test(String(r[6])));
+  const presumed = (days || []).filter(r => /presumida/.test(String(r[11] || ''))).length;
+  return '<div class="card" style="margin:0 14px 12px"><h3>📋 ' + LL('Presença da promotora', 'Promotora attendance') + '<span class="sp"></span>' +
+    '<button class="btn sm" onclick="promoSheetForm()">📷 ' + LL('Ler folha de presença', 'Read presence sheet') + '</button> <button class="btn sec sm" onclick="promoManualForm()">+ ' + LL('Falta / justificação', 'Absence / justification') + '</button></h3>' +
+    '<div id="promoBox"></div>' +
+    '<div class="muted" style="padding:8px 14px;font-size:13px">' + LL('Sem relógio: cada dia útil conta como presente até a folha de presença (assinada pelo cliente) ser lida ou uma falta ser registada. Faltas e justificações entram no histórico, nos alertas e na disciplina como para os outros trabalhadores.', 'No clock: each working day counts as present until the presence sheet (signed by the client) is read or an absence is recorded. Absences and justifications go into the history, alerts and discipline like for everyone else.') +
+    (presumed ? ' <b>' + presumed + ' ' + LL('dia(s) deste período ainda sem folha.', 'day(s) of this period still without a sheet.') + '</b>' : '') + '</div>' +
+    (bad.length ? '<table><tr><th>' + t('date') + '</th><th>' + LL('Estado', 'Status') + '</th><th>' + LL('Origem', 'Source') + '</th></tr>' + bad.map(r => '<tr><td>' + fmtDY(r[0]) + '</td><td>' + stTag(r[6]) + (r[7] ? ' ' + r[7] + ' min' : '') + '</td><td class="muted">' + esc(r[11] || '') + '</td></tr>').join('') + '</table>' : '') + '</div>';
+}
+function promoPeriod() { const m = CACHE.month || {}; return [m.from || '', m.to || '']; }
+function promoSheetForm() {
+  const pr = promoPeriod();
+  document.getElementById('promoBox').innerHTML = '<div class="inline" style="flex-wrap:wrap"><label>' + t('from') + ' <input type="date" id="pr_a" value="' + pr[0] + '"></label><label>' + t('to') + ' <input type="date" id="pr_b" value="' + pr[1] + '"></label>' +
+    '<input type="file" id="pr_f" accept="image/*,application/pdf"><button class="btn" id="pr_go" onclick="promoRead()">' + LL('Ler com IA', 'Read with AI') + '</button><button class="btn sec" onclick="document.getElementById(\'promoBox\').innerHTML=\'\'">' + t('cancel') + '</button></div>' +
+    '<div class="muted" style="padding:0 14px 8px;font-size:13px">' + LL('Foto nítida da folha inteira (uma folha por promotora). A IA propõe; você confirma ou corrige cada dia antes de gravar.', 'Sharp photo of the whole sheet (one sheet per promotora). The AI proposes; you confirm or correct each day before saving.') + '</div>';
+}
+async function promoRead() {
+  const btn = document.getElementById('pr_go'); let file;
+  try { file = await readDoc(document.getElementById('pr_f')); } catch (e) { return toast(String(e)); }
+  const from = val('pr_a'), to = val('pr_b'); if (!from || !to || to < from) return toast(LL('Período inválido', 'Invalid period'));
+  btn.disabled = true; btn.textContent = LL('A ler…', 'Reading…');
+  try {
+    const r = await call('infracoes', { op: 'promoRead', id: CUR.p.id, from, to, file });
+    window._pr = r;
+    const warn = (r.nome && CUR.p.nome && r.nome.toLowerCase().split(' ')[0] !== CUR.p.nome.toLowerCase().split(' ')[0] ? '<div class="err" style="margin:6px 14px">⚠ ' + LL('O nome na folha («' + esc(r.nome) + '») parece diferente — confirme que é a folha certa.', 'The name on the sheet («' + esc(r.nome) + '») looks different — check it is the right sheet.') + '</div>' : '') +
+      ((r.suspeitos || []).length ? '<div class="err" style="margin:6px 14px">⚠ ' + LL('Sinais a verificar: ', 'Signs to check: ') + r.suspeitos.map(esc).join(' · ') + '</div>' : '') +
+      (r.legibilidade === 'ma' ? '<div class="err" style="margin:6px 14px">⚠ ' + LL('Folha pouco legível — confirme dia a dia.', 'Sheet hard to read — check day by day.') + '</div>' : '');
+    document.getElementById('promoBox').innerHTML = warn + '<table><tr><th>' + t('date') + '</th><th>' + LL('Horas na folha', 'Times on sheet') + '</th><th>' + LL('Cliente', 'Client') + '</th><th>' + LL('Assinado', 'Signed') + '</th><th>' + LL('Estado', 'Status') + '</th><th>' + LL('Justificação / nota', 'Justification / note') + '</th></tr>' +
+      r.dias.map((x, i) => x.st === 'Feriado' ? '<tr class="muted"><td>' + fmtDY(x.data) + '</td><td colspan="5">' + LL('Feriado', 'Holiday') + '</td></tr>' :
+        '<tr' + (/Falta/.test(x.st) ? ' style="background:#fdecea"' : /Atraso|Saída/.test(x.st) ? ' style="background:#fff7e0"' : '') + '><td>' + fmtDY(x.data) + '</td><td style="white-space:nowrap">' + esc(x.horas) + (x.late ? '<br><small>' + x.late + ' min ' + LL('atraso', 'late') + '</small>' : '') + (x.early ? '<br><small>' + x.early + ' min ' + LL('antes', 'early') + '</small>' : '') + '</td><td>' + esc(x.cliente) + '</td><td>' + (x.assinado ? '✓' : '<b style="color:#c62828">✗</b>') + '</td>' +
+        '<td><select id="prs_' + i + '">' + prStOpts(x.st === 'Atraso e saída antecipada' ? 'Saída antecipada' : x.st) + '</select></td><td><input id="prm_' + i + '" value="' + esc(x.obs || '') + '" style="width:100%"></td></tr>').join('') + '</table>' +
+      '<div class="act"><button class="btn sec" onclick="document.getElementById(\'promoBox\').innerHTML=\'\'">' + t('cancel') + '</button><button class="btn" onclick="promoSave(true)">' + LL('Gravar os dias', 'Save the days') + '</button></div>';
+  } catch (e) { toast(String(e)); btn.disabled = false; btn.textContent = LL('Ler com IA', 'Read with AI'); }
+}
+function promoManualForm() {
+  const pr = promoPeriod();
+  document.getElementById('promoBox').innerHTML = '<div class="inline" style="flex-wrap:wrap"><label>' + t('from') + ' <input type="date" id="pm_a" value="' + (pr[1] && pr[1] < ymdNow() ? pr[1] : ymdNow()) + '"></label><label>' + t('to') + ' <input type="date" id="pm_b"></label>' +
+    '<select id="pm_s">' + prStOpts('Falta justificada') + '</select><input id="pm_min" type="number" min="0" placeholder="' + LL('min atraso', 'min late') + '" style="width:90px">' +
+    '<input id="pm_m" placeholder="' + LL('Justificação (ex.: atestado, doença do filho…)', 'Justification (e.g. sick note…)') + '" style="flex:1;min-width:220px">' +
+    '<button class="btn" onclick="promoSave(false)">' + t('save') + '</button><button class="btn sec" onclick="document.getElementById(\'promoBox\').innerHTML=\'\'">' + t('cancel') + '</button></div>' +
+    '<div class="muted" style="padding:0 14px 8px;font-size:13px">' + LL('“Até” é opcional (vários dias seguidos; sábados e domingos são ignorados).', '“To” is optional (several days in a row; Saturdays and Sundays are skipped).') + '</div>';
+}
+function ymdNow() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+async function promoSave(fromSheet) {
+  let days = [], doc = '';
+  if (fromSheet) {
+    const r = window._pr || {}; doc = r.doc || '';
+    r.dias.forEach((x, i) => { const el = document.getElementById('prs_' + i); if (!el) return; const st = el.value;
+      days.push({ data: x.data, st, late: st === 'Atraso' || st === 'Saída antecipada' ? x.late : 0, early: st === 'Saída antecipada' ? x.early : 0, cliente: x.cliente, motivo: val('prm_' + i) }); });
+  } else {
+    const a = val('pm_a'), b = val('pm_b') || a, st = val('pm_s'), mn = Number(val('pm_min')) || 0;
+    if (!a || b < a) return toast(LL('Datas inválidas', 'Invalid dates'));
+    if (/justificada|Dispensa|Baixa/.test(st) && !val('pm_m').trim()) return toast(LL('Escreva a justificação', 'Write the justification'));
+    for (let d = a; d <= b; d = ymdAdd(d, 1)) { const wd = new Date(d + 'T12:00:00').getDay(); if (wd >= 1 && wd <= 5) days.push({ data: d, st, late: st === 'Atraso' ? mn : 0, motivo: val('pm_m') }); }
+    if (!days.length) return toast(LL('Sem dias úteis', 'No working days'));
+  }
+  try {
+    const r = await call('infracoes', { op: 'promoSave', id: CUR.p.id, doc, days });
+    toast(LL(r.n + ' dia(s) gravado(s)', r.n + ' day(s) saved'));
+    CACHE.month = null; CACHE.today = null; delete CACHE['day']; openPerson(CUR.p.id);
+  } catch (e) { toast(String(e)); }
+}
 
 function docsCard(list) {
   const noLic = isDriverC(CUR.p.func) && !list.some(d => isLicenceC(d.tipo) && d.st !== 'exp');
