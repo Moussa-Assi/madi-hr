@@ -1386,11 +1386,11 @@ async function showReport(id) {
     modal(t('repTitle') + ' · ' + (p.nome || id), '<button class="btn sm" onclick="printModal()">' + t('printBtn') + '</button>',
       '<div class="info"><div><small>' + t('name') + '</small>' + esc(p.nome) + '</div><div><small>ID</small>' + id + '</div><div><small>' + t('entity') + '</small>' + coLogo(p.ent, 22) + esc(p.ent) + '</div><div><small>' + t('dept') + '</small>' + esc(p.dept) + '</div>' +
       '<div><small>' + t('schedule') + '</small>' + esc(p.hor) + '</div><div><small>' + t('period') + '</small>' + fmtDY(f) + ' → ' + fmtDY(to) + '</div></div>' +
-      '<div class="tw" style="margin:0 14px"><table class="rep"><tr><th>' + t('date') + '</th><th>' + t('punchesCol') + '</th><th>' + t('in') + '</th><th>' + t('out') + '</th><th>' + t('status') + '</th><th class="n">' + t('late') + '</th><th class="n">' + t('early') + '</th><th class="n">' + t('hours') + '</th></tr>' +
-      days.map(dd => { const r = byDay[dd]; const pu = d.punches[dd] || [];
+      '<div class="tw" style="margin:0 14px"><table class="rep"><tr><th>' + t('date') + '</th><th>' + t('punchesCol') + '</th><th>' + t('in') + '</th><th>' + t('out') + '</th><th>' + t('status') + '</th><th class="n">' + t('late') + '</th><th class="n">' + t('early') + '</th><th class="n">' + t('hours') + '</th><th class="n">' + LL('H. extra', 'Overtime') + '</th></tr>' +
+      days.map(dd => { const r = byDay[dd]; const pu = d.punches[dd] || []; const he = (d.he || {})[dd] || 0;
         return '<tr><td>' + dow(dd) + ' ' + fmtD(dd) + '</td><td>' + (pu.length ? pu.map(x => '<b>' + x[0].slice(0, 5) + '</b> <span class="muted">' + esc(x[1]) + '</span>').join('<br>') : '<span class="muted">—</span>') + '</td><td>' + (r ? hm(r[4]) : '') + '</td><td>' + (r ? hm(r[5]) : '') + '</td><td>' + (r ? stTag(r[6]) : '') +
-          '</td><td class="n">' + (r && r[7] ? r[7] : '') + '</td><td class="n">' + (r && r[8] ? r[8] : '') + '</td><td class="n">' + (r && r[9] ? r[9] : '') + '</td></tr>'; }).join('') +
-      '<tr><th>' + t('totals') + '</th><th>' + t('days') + ': ' + (s.worked || 0) + '/' + (s.due || 0) + ' · ' + t('absences') + ': ' + (s.abs || 0) + '</th><th></th><th></th><th></th><th class="n">' + (s.lateM || 0) + '</th><th class="n">' + (s.earlyM || 0) + '</th><th></th></tr></table></div>' +
+          '</td><td class="n">' + (r && r[7] ? r[7] : '') + '</td><td class="n">' + (r && r[8] ? r[8] : '') + '</td><td class="n">' + (r && r[9] ? r[9] : '') + '</td><td class="n">' + (he ? heFmt(Math.round(he * 60)) : '') + '</td></tr>'; }).join('') +
+      '<tr><th>' + t('totals') + '</th><th>' + t('days') + ': ' + (s.worked || 0) + '/' + (s.due || 0) + ' · ' + t('absences') + ': ' + (s.abs || 0) + '</th><th></th><th></th><th></th><th class="n">' + (s.lateM || 0) + '</th><th class="n">' + (s.earlyM || 0) + '</th><th></th><th class="n">' + heFmt(Math.round(Object.keys(d.he || {}).filter(k => k >= f && k <= to).reduce((a, k) => a + d.he[k], 0) * 60)) + '</th></tr></table></div>' +
       '<div class="sig"><div>' + t('signEmp') + '</div><div>' + t('signHR') + '</div></div><div class="muted" style="padding:0 14px">' + t('printedOn') + ' ' + esc(d.printed) + '</div>');
   } catch (e) { modal(t('error'), '', '<div class="err" style="margin:14px">' + esc(e) + '</div>'); }
 }
@@ -4686,7 +4686,7 @@ async function promoCollect() {
   const r = window._pr || {}, days = [];
   for (let i = 0; i < (r.dias || []).length; i++) { const x = r.dias[i], el = document.getElementById('prs_' + i); if (!el && !x.soExtra) continue; const st = x.soExtra ? 'Extra' : el.value;
     const he = heParse(val('pre_' + i)); if (isNaN(he)) throw LL('Horas extra de ' + fmtDY(x.data) + ': escreva horas,minutos (ex.: 1,30)', 'Overtime on ' + fmtDY(x.data) + ': write hours,minutes (e.g. 1,30)');
-    const d = { data: x.data, st, soExtra: !!x.soExtra, late: st === 'Atraso' || st === 'Saída antecipada' ? x.late : 0, early: st === 'Saída antecipada' ? x.early : 0, cliente: x.cliente, motivo: val('prm_' + i), he, heIni: x.heIni || (x.soExtra ? '' : '16:00'), heFim: x.heFim || '' };
+    const d = { data: x.data, st, soExtra: !!x.soExtra, late: st === 'Atraso' || st === 'Saída antecipada' ? x.late : 0, early: st === 'Saída antecipada' ? x.early : 0, cliente: x.cliente, horas: x.horas || '', motivo: val('prm_' + i), he, heIni: x.heIni || (x.soExtra ? '' : '16:00'), heFim: x.heFim || '' };
     const fi = document.getElementById('prf_' + i);
     if (fi && fi.files && fi.files[0]) d.file = await readDoc(fi);
     days.push(d); }
