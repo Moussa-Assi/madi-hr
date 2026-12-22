@@ -163,6 +163,16 @@ try { Object.keys(localStorage).filter(k => /^sb-.*-auth-token$/.test(k) || k ==
 const sbc = supabase.createClient(SB_URL, SB_PK, { auth: { persistSession: true, autoRefreshToken: true, storage: window.sessionStorage } });
 let TOK = '', STARTED = false;
 sbc.auth.onAuthStateChange((ev, s) => { TOK = s ? s.access_token : ''; if (ev === 'SIGNED_OUT' && STARTED) location.reload(); });
+/* the pass lasts 1 hour: renew it BEFORE a call when it is about to expire (after the PC slept, an old pass made every screen wait ~20 s and then fail) */
+let TOK_P = null;
+function freshTok() {
+  if (TOK_P) return TOK_P;
+  TOK_P = (async () => { try { const { data } = await sbc.auth.getSession(); const ss = data && data.session; if (!ss) return TOK;
+      if (!ss.expires_at || ss.expires_at * 1000 - Date.now() < 120000) { const r = await sbc.auth.refreshSession(); if (r && r.data && r.data.session) TOK = r.data.session.access_token; }
+      else TOK = ss.access_token; } catch (e) {} return TOK; })().finally(() => { setTimeout(() => { TOK_P = null; }, 0); });
+  return TOK_P;
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && STARTED) freshTok(); });
 function showLogin(err) { document.getElementById('login').style.display = 'flex'; document.getElementById('lg_err').textContent = err || ''; }
 let BOOTED = false;   // the app must start only once (a double tap on Sign in, or the saved session + login, started it twice)
 async function startApp(session) {
@@ -363,9 +373,9 @@ function call(action, p) {
   if (window.V2) {
     const rd = CALL_READ.test(action) || (/^(infracoes|relmed)$/.test(action) && /^(|bnGet|avList|acGet|fpGet|rcList|lvNoDoc|lvAlerts|absRank|pend|status)$/.test(String((p || {}).op || '')));
     const fk = rd ? action + '|' + JSON.stringify(p || {}) : null; if (fk && CALL_FLY[fk]) return CALL_FLY[fk];
-    const once = () => { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 45000);
+    const once = () => (typeof freshTok === 'function' ? freshTok() : Promise.resolve()).then(() => { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 45000);
       return fetch(window.V2.url + '?a=' + encodeURIComponent(action), { method: 'POST', signal: ac.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: window.V2.token, action: action, p: P }) })
-        .then(r => { clearTimeout(tm); if (!r.ok && r.status !== 400 && r.status !== 401 && r.status !== 403) { const e = new Error('busy'); e.busy = true; throw e; } return r.json(); }, () => { clearTimeout(tm); throw new Error('net'); }); };
+        .then(r => { clearTimeout(tm); if (!r.ok && r.status !== 400 && r.status !== 401 && r.status !== 403) { const e = new Error('busy'); e.busy = true; throw e; } return r.json(); }, () => { clearTimeout(tm); throw new Error('net'); }); });
     const pr = once().catch(e => rd ? new Promise(ok => setTimeout(ok, 900)).then(once) : Promise.reject(e))
       .catch(e => { throw (e && e.busy ? (LANG === 'pt' ? 'O servidor está ocupado — tente de novo daqui a uns segundos' : 'The server is busy — try again in a few seconds') : (LANG === 'pt' ? 'Sem ligação — tente de novo' : 'No connection — try again')); })
       .then(d => { if (d && d.error) throw d.error; if (d && d.code && d.message && !d.rows && rd) throw (LANG === 'pt' ? 'O servidor está ocupado — tente de novo' : 'The server is busy — try again'); return d; })
