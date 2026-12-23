@@ -4521,9 +4521,11 @@ async function payExcel(X, d, ent0) {
   const fd = s => s ? s.slice(8) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : '';
   const sub = 'Folha de salário · ' + fd(d.from) + ' a ' + fd(d.to);
   const H2 = ['Nº', 'ID', 'Nome', 'Ef.', 'Setor', 'Salário base', 'H.E', 'Valor das H.Extras', 'Outras rem.', 'Salário bruto', 'Dias de faltas', 'Valor das faltas', 'Minutos atrasos', 'Valor atrasos', 'INSS ' + IT + '%', 'Saldo anterior', 'Dívida contraída', 'Pagamento dívida mensal', 'Saldo actual da dívida', 'Total de descontos', 'Salário líquido', 'Categoria'];
-  const W = H2.length, NAVY = 'FF1F3864', thin = { style: 'thin', color: { argb: 'FFBBBBBB' } }, box = { top: thin, left: thin, bottom: thin, right: thin };
+  const W = H2.length, NAVY = 'FF1E3A5F', thin = { style: 'thin', color: { argb: 'FFBBBBBB' } }, box = { top: thin, left: thin, bottom: thin, right: thin };
   const MONEY = '#,##0.00', R2 = v => Math.round((Number(v) || 0) * 100) / 100, n = v => Number(v) || 0;
-  const head = (cell, size) => { cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: size || 11 }; cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } }; cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; cell.border = box; };
+  const rule = { style: 'medium', color: { argb: NAVY } };
+  const head = (cell, size) => { cell.font = { bold: true, color: { argb: NAVY }, size: size || 11 }; cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; cell.border = { top: thin, left: thin, right: thin, bottom: rule }; };
+  const totStyle = cell => { cell.font = { bold: true, size: 11 }; cell.border = { top: rule, bottom: rule, left: thin, right: thin }; };
   const wb = new X.Workbook(); wb.creator = 'Madigroup HR'; wb.created = new Date();
   const rs = wb.addWorksheet('Resumo'), sums = [];
   const ents = [...new Set(rows.map(r => r.ent || '—'))].sort();
@@ -4570,16 +4572,18 @@ async function payExcel(X, d, ent0) {
       F(20, 'ROUND(L' + x + '+N' + x + '+O' + x + '+R' + x + (outros ? '+' + outros : '') + ',2)', n(r.vFaltas) + n(r.vAtraso) + n(r.inss) + n(r.loans) + outros, r.descontos);
       F(21, 'ROUND(J' + x + '-T' + x + ',2)', n(r.bruto) - n(r.descontos), r.liquido);
       set(22, payCat(r));
-      for (let c = 1; c <= W; c++) { const cell = row.getCell(c); cell.border = box; if (c >= 6 && c <= 21 && c !== 7 && c !== 11 && c !== 13) cell.numFmt = MONEY; if ([4, 7, 11, 13].includes(c)) cell.numFmt = '0.##'; }
-      row.getCell(21).font = { bold: true };
+      for (let c = 1; c <= W; c++) { const cell = row.getCell(c); cell.border = box; cell.font = { size: 11 }; if (c >= 6 && c <= 21 && c !== 7 && c !== 11 && c !== 13) cell.numFmt = MONEY; if ([4, 7, 11, 13].includes(c)) cell.numFmt = 'General'; }
+      row.getCell(21).font = { bold: true, size: 11 };
     });
     const last = first + list.length - 1, tr = last + 1, T = ws.getRow(tr);
     T.getCell(3).value = 'Total (' + list.length + ')';
     for (let c = 6; c <= 21; c++) { const L = ws.getColumn(c).letter; T.getCell(c).value = list.length ? { formula: 'SUBTOTAL(9,' + L + first + ':' + L + last + ')' } : 0; }
-    for (let c = 1; c <= W; c++) { const cell = T.getCell(c); cell.font = { bold: true }; cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE8F0FE' } }; cell.border = box; if (c >= 6 && c <= 21) cell.numFmt = [7, 11, 13].includes(c) ? '0.##' : MONEY; }
+    for (let c = 1; c <= W; c++) { const cell = T.getCell(c); totStyle(cell); if (c >= 6 && c <= 21) cell.numFmt = [7, 11, 13].includes(c) ? 'General' : MONEY; }
     if (list.length) ws.autoFilter = { from: { row: 6, column: 1 }, to: { row: last, column: W } };
-    ws.columns.forEach((col, i) => { col.width = i === 0 ? 5 : i === 1 ? 6 : i === 2 ? 30 : i === 3 ? 6 : i === 4 ? 9 : i === W - 1 ? 11 : 13; });
-    ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 }, printTitlesRow: '5:6' };
+    ws.columns.forEach((col, i) => { col.width = i === 0 ? 4 : i === 1 ? 5 : i === 2 ? 26 : i === 3 ? 5 : i === 4 ? 8 : [6, 10, 12].includes(i) ? 8 : i === W - 1 ? 15 : 12.5; });
+    for (let y = first; y <= tr; y++) ws.getRow(y).height = 18;
+    /* print: A4 landscape, one page wide — hide the columns you do not need and the rest prints bigger */
+    ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, horizontalCentered: true, margins: { left: 0.2, right: 0.2, top: 0.3, bottom: 0.3, header: 0.1, footer: 0.1 }, printTitlesRow: '5:6' };
     sums.push({ ent, nome: e.nome, sheet: "'" + name.replace(/'/g, "''") + "'", first, last: Math.max(last, first), tr });
   }
   /* Resumo: what is really paid in cash per company. Valor grande = total of the payroll sheet; Gerentes = on record only, never paid here;
@@ -4608,7 +4612,7 @@ async function payExcel(X, d, ent0) {
   });
   const tx = 4 + sums.length, TR = rs.getRow(tx);
   TR.getCell(1).value = 'Total'; ['B', 'C', 'D', 'E', 'F'].forEach((L, k) => { TR.getCell(k + 2).value = { formula: 'SUM(' + L + '4:' + L + (tx - 1) + ')' }; });
-  for (let y = 4; y <= tx; y++) for (let c = 1; c <= 7; c++) { const cell = rs.getRow(y).getCell(c); cell.border = box; if (c >= 2 && c <= 6) cell.numFmt = MONEY; if (y === tx) { cell.font = { bold: true }; cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE8F0FE' } }; } }
+  for (let y = 4; y <= tx; y++) for (let c = 1; c <= 7; c++) { const cell = rs.getRow(y).getCell(c); cell.border = box; if (c >= 2 && c <= 6) cell.numFmt = MONEY; if (y === tx) totStyle(cell); }
   const NOTES = [1000, 500, 200, 100, 50, 20, 10, 5, 2, 1, 0.5];
   const block = (col, title, excelF) => {
     const L = k => String.fromCharCode(col.charCodeAt(0) + k), r0 = 3;
@@ -4645,17 +4649,17 @@ document.head.insertAdjacentHTML('beforeend', '<style>' +
   '.ptab tr.pco td{background:var(--pri);color:#fff;font-weight:600}.ptab tr.pco .muted{color:#d6e0f5}.ptab tr.psub td{background:#f3f6fb;font-weight:600}.ptab tr.ptot td{background:var(--infb);font-weight:700}' +
   '.pinss{width:96px;padding:3px 6px;text-align:right}.pinss.man{border-color:var(--inf);font-weight:700;color:var(--inf)}' +
   '#rcp{display:none}@media print{body.rcpm>*:not(#rcp){display:none!important}body.rcpm #rcp{display:block!important}body.rcpm{background:#fff;margin:0;padding:0;width:auto!important;min-width:0!important;overflow:visible!important}body.rcpm #rcp{width:100%}}@page{size:A4 portrait;margin:8mm}' +
-  '.rp{display:block;width:100%;max-width:184mm;margin:0 auto;box-sizing:border-box;break-after:page;page-break-after:always}.rr{display:flex;gap:3mm;margin-bottom:3mm;break-inside:avoid;page-break-inside:avoid}.rr>.rc{flex:1 1 0;min-width:0}.rp:last-child{break-after:auto;page-break-after:auto}' +
-  '.rc{box-sizing:border-box;width:100%;height:66mm;border:.3mm solid #000;padding:2mm;font:6.6pt/1.25 Arial,Helvetica,sans-serif;color:#000;display:flex;flex-direction:column;overflow:hidden;break-inside:avoid;page-break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
-  '.rh{display:flex;align-items:center;gap:2mm;border-bottom:.4mm solid #000;padding-bottom:1.2mm;margin-bottom:1.2mm;min-height:12mm}' +
-  '.rlg{flex:0 0 auto;height:10mm;max-width:16mm;object-fit:contain}' +
-  '.re{flex:1 1 0;min-width:0;font-size:5.4pt;line-height:1.2;overflow:hidden}.re b{display:block;font-size:6.4pt;line-height:1.15}' +
-  '.rw{flex:0 0 40mm;text-align:right;line-height:1.2}.rw span{display:block;font-weight:700;font-size:6pt}.rw b{display:block;font-size:8.2pt;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rw small{display:block;font-size:5.3pt;color:#333}' +
-  '.rt{width:100%;table-layout:fixed;border-collapse:collapse}.rt th{border:.3mm solid #000;padding:.5mm 1mm;font-size:5.8pt;background:#e8e8e8;text-align:left}' +
-  '.rt td{padding:.35mm 1mm;border-left:.3mm solid #000;border-right:.3mm solid #000;font-size:6.4pt;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
-  '.rt td.v{text-align:right}.rt i{font-size:5pt;color:#444;font-style:italic}.rt tr.rs td{border-top:.3mm solid #000;border-bottom:.3mm solid #000;font-weight:700}.rt tr:last-child td{border-bottom:.3mm solid #000}' +
-  '.rt td.rl{text-align:center;vertical-align:middle;border:.3mm solid #000;font-size:5.8pt;white-space:normal}.rt td.rl b{display:block;font-size:9pt;margin-top:.5mm}' +
-  '.rf{margin-top:1mm;font-size:5.4pt;max-height:2.6em;overflow:hidden}.rsig{display:flex;gap:6mm;margin-top:auto;padding-top:3mm}.rsig div{flex:1;border-top:.3mm solid #000;text-align:center;font-size:5.6pt;padding-top:.4mm}' +
+  '.rp{display:block;width:100%;max-width:194mm;margin:0 auto;box-sizing:border-box;break-after:page;page-break-after:always}.rr{display:flex;gap:3mm;margin-bottom:3mm;break-inside:avoid;page-break-inside:avoid}.rr>.rc{flex:1 1 0;min-width:0}.rp:last-child{break-after:auto;page-break-after:auto}' +
+  '.rc{box-sizing:border-box;width:100%;height:90mm;border:.3mm solid #000;padding:2.6mm;font:8.4pt/1.25 Arial,Helvetica,sans-serif;color:#000;display:flex;flex-direction:column;overflow:hidden;break-inside:avoid;page-break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+  '.rh{display:flex;align-items:center;gap:2mm;border-bottom:.4mm solid #000;padding-bottom:1.2mm;margin-bottom:1.2mm;min-height:15mm}' +
+  '.rlg{flex:0 0 auto;height:13mm;max-width:21mm;object-fit:contain}' +
+  '.re{flex:1 1 0;min-width:0;font-size:6.9pt;line-height:1.2;overflow:hidden}.re b{display:block;font-size:8.2pt;line-height:1.15}' +
+  '.rw{flex:0 0 44mm;text-align:right;line-height:1.2}.rw span{display:block;font-weight:700;font-size:7.7pt}.rw b{display:block;font-size:10.5pt;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rw small{display:block;font-size:6.8pt;color:#333}' +
+  '.rt{width:100%;table-layout:fixed;border-collapse:collapse}.rt th{border:.3mm solid #000;padding:.7mm 1.2mm;font-size:7.4pt;background:#e8e8e8;text-align:left}' +
+  '.rt td{padding:.55mm 1.2mm;border-left:.3mm solid #000;border-right:.3mm solid #000;font-size:8.2pt;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+  '.rt td.v{text-align:right}.rt i{font-size:6.4pt;color:#444;font-style:italic}.rt tr.rs td{border-top:.3mm solid #000;border-bottom:.3mm solid #000;font-weight:700}.rt tr:last-child td{border-bottom:.3mm solid #000}' +
+  '.rt td.rl{text-align:center;vertical-align:middle;border:.3mm solid #000;font-size:7.4pt;white-space:normal}.rt td.rl b{display:block;font-size:11.5pt;margin-top:.5mm}' +
+  '.rf{margin-top:1mm;font-size:6.9pt;max-height:2.6em;overflow:hidden}.rsig{display:flex;gap:6mm;margin-top:auto;padding-top:3mm}.rsig div{flex:1;border-top:.3mm solid #000;text-align:center;font-size:7.2pt;padding-top:.4mm}' +
   '</style>');
 
 function payRows() {
