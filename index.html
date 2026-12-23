@@ -4424,19 +4424,22 @@ function renderPay(d) {
   const line = (r, i) => '<tr class="click" onclick="payDetail(' + r.id + ')"><td class="n muted">' + (i + 1) + '</td><td class="n muted">' + r.id + '</td><td class="pn"><b>' + esc(r.nome) + '</b> ' + fl(r) + '</td><td class="n">' + (r.ef === 30 ? '<span class="muted">30</span>' : '<b>' + r.ef + '</b>') + '</td><td title="' + esc(r.func || '') + '">' + esc(String(r.func || '').split(/\s*[—–]\s*|\s+-\s+/)[0].trim()) + '</td>' +
     '<td class="n">' + m0(r.base) + '</td><td class="n">' + (r.heH ? hmH(r.heH) : n0(r.heH)) + '</td><td class="n">' + m0(r.vHE) + '</td><td class="n">' + m0(oth(r)) + '</td><td class="n"><b>' + money(r.bruto) + '</b></td>' +
     '<td class="n">' + n0(r.faltas) + '</td><td class="n">' + m0(r.vFaltas) + '</td><td class="n">' + n0(r.lateMin) + '</td><td class="n">' + m0(r.vAtraso) + '</td><td class="n">' + inssCell(r) + '</td>' +
-    '<td class="n">' + m0(r.saldoAnt) + '</td><td class="n">' + m0(r.contraida) + '</td><td class="n">' + m0(r.loans) + '</td><td class="n">' + pxCell(r) + '</td><td class="n">' + m0(r.saldoAtual) + '</td>' +
+    '<td class="n">' + m0(r.saldoAnt) + '</td><td class="n">' + newCell(r) + '</td><td class="n">' + m0(r.loans) + '</td><td class="n">' + m0(r.saldoAtual) + '</td>' +
     '<td class="n">' + m0(r.descontos) + '</td><td class="n"><b style="color:' + (r.liquido < 0 ? 'var(--bad)' : 'inherit') + '">' + money(r.liquido) + '</b></td></tr>';
   const pxV = r => (Number(r.pagoFP) || 0) + (Number(r.pagoDir) || 0);
+  const newNet = r => Math.round(((Number(r.contraida) || 0) - pxV(r)) * 100) / 100;   // v108: payments made apart go into «Dívida contraída» as a negative
+  const newCell = r => { const v = pxV(r); if (v < 0.005) return m0(r.contraida); const tip = (Number(r.contraida) > 0.004 ? LL('Novo crédito ', 'New credit ') + money(r.contraida) + ' · ' : '') + [Number(r.pagoDir) > 0.004 ? LL('pago à parte ', 'paid apart ') + '−' + money(r.pagoDir) : '', Number(r.pagoFP) > 0.004 ? LL('pago com férias pagas ', 'paid with leave pay-out ') + '−' + money(r.pagoFP) : ''].filter(Boolean).join(' · ');
+    return '<span class="st s-inf" style="cursor:help" title="' + esc(tip) + '">' + money(newNet(r)) + '</span>'; };
   const pxCell = r => { const v = pxV(r); if (v < 0.005) return m0(0); const tip = [Number(r.pagoDir) > 0.004 ? LL('Pagamento direto (carta de pagamento de dívida / numerário / transferência): ', 'Direct payment (debt payment letter / cash / transfer): ') + money(r.pagoDir) : '', Number(r.pagoFP) > 0.004 ? LL('Pago com férias pagas: ', 'Paid with leave pay-out: ') + money(r.pagoFP) : ''].filter(Boolean).join(' · ');
     return '<span class="st s-inf" style="cursor:help" title="' + esc(tip) + '">' + money(v) + '</span>'; };
   const totRow = (list, cls) => '<tr class="' + cls + '"><td></td><td></td><td>' + t('totals') + ' (' + list.length + ')</td><td></td><td></td><td class="n">' + money(S(list, 'base')) + '</td><td class="n">' + n0(S(list, 'heH')) + '</td><td class="n">' + money(S(list, 'vHE')) + '</td><td class="n">' + money(list.reduce((a, r) => a + oth(r), 0)) + '</td><td class="n">' + money(S(list, 'bruto')) + '</td>' +
     '<td class="n">' + n0(S(list, 'faltas')) + '</td><td class="n">' + money(S(list, 'vFaltas')) + '</td><td class="n">' + n0(S(list, 'lateMin')) + '</td><td class="n">' + money(S(list, 'vAtraso')) + '</td><td class="n">' + money(S(list, 'inss')) + '</td>' +
-    '<td class="n">' + money(S(list, 'saldoAnt')) + '</td><td class="n">' + money(S(list, 'contraida')) + '</td><td class="n">' + money(S(list, 'loans')) + '</td><td class="n">' + money(list.reduce((a, r) => a + pxV(r), 0)) + '</td><td class="n">' + money(S(list, 'saldoAtual')) + '</td><td class="n">' + money(S(list, 'descontos')) + '</td><td class="n">' + money(S(list, 'liquido')) + '</td></tr>';
+    '<td class="n">' + money(S(list, 'saldoAnt')) + '</td><td class="n">' + money(list.reduce((a, r) => a + newNet(r), 0)) + '</td><td class="n">' + money(S(list, 'loans')) + '</td><td class="n">' + money(S(list, 'saldoAtual')) + '</td><td class="n">' + money(S(list, 'descontos')) + '</td><td class="n">' + money(S(list, 'liquido')) + '</td></tr>';
   const emp = d.empresas || {};
   const groups = [...new Set(rows.map(r => r.ent || '—'))];
   const body = groups.map(g => { const list = rows.filter(r => (r.ent || '—') === g); const e = emp[g] || {};
     return '<tr class="pco"><td colspan="22">' + (coCode(g) ? '<img class="colg" src="' + LOGOW[coCode(g)] + '" alt="" style="height:24px">' : '') + esc(e.nome || g) + (e.nome && e.nome !== g ? ' <span class="muted">· ' + esc(g) + '</span>' : '') + '</td></tr>' + list.map(line).join('') + (groups.length > 1 ? totRow(list, 'psub') : ''); }).join('');
-  const H = ['cNo', 'id', 'name', 'pEf', 'cSector', 'pBase', 'cHE', 'cVHE', 'cOut', 'cGross', 'cAbsD', 'cAbsV', 'cLateM', 'cLateV', 'pInss', 'cPrev', 'cNew', 'cPaid', 'cPaidX', 'cBal', 'cTotD', 'cNet'];
+  const H = ['cNo', 'id', 'name', 'pEf', 'cSector', 'pBase', 'cHE', 'cVHE', 'cOut', 'cGross', 'cAbsD', 'cAbsV', 'cLateM', 'cLateV', 'pInss', 'cPrev', 'cNew', 'cPaid', 'cBal', 'cTotD', 'cNet'];
   document.getElementById('main').innerHTML =
     '<div class="bar"><b>' + t('pay') + '</b><select onchange="PAYP=this.value;render()">' + d.periods.map(k => '<option value="' + k + '"' + (k === d.periodo ? ' selected' : '') + '>' + k + (d.closedMap[k] ? ' ✓' : '') + '</option>').join('') + '</select>' +
     '<span class="muted">' + fmtDY(d.from) + ' → ' + fmtDY(d.to) + '</span>' + (d.closed || isA() ? '' : '<button class="btn sec sm" onclick="perFimForm(\'' + d.periodo + '\',\'' + d.from + '\',\'' + d.to + '\')">📅 ' + LL('Data de fecho', 'Closing date') + '</button>') +
@@ -4447,7 +4450,7 @@ function renderPay(d) {
     '<div class="kpis"><div class="kpi inf">' + t('pGross') + '<b>' + money(S(rows, 'bruto')) + '</b></div><div class="kpi late">' + t('pInss') + '<b>' + money(S(rows, 'inss')) + '</b></div><div class="kpi bad">' + t('pAdv') + '<b>' + money(S(rows, 'loans')) + '</b></div><div class="kpi ok">' + t('pNet') + '<b>' + money(S(rows, 'liquido')) + '</b></div></div>' +
     '<div class="bar"><div class="chips">' + ['all'].concat(ents).map(e => '<span class="chip ' + (PAYE === e ? 'on' : '') + '" onclick="PAYE=\'' + esc(e) + '\';render()">' + (e === 'all' ? t('all') : coLogo(e, 24) + esc(e)) + '</span>').join('') + '</div><span class="sp"></span>' + searchBox() + '</div>' +
     '<div class="bar"><button class="btn" onclick="printReceipts()">' + t('pPrintR') + ' (' + rows.length + ')</button><label class="muted"><input type="checkbox"' + (PAYDUP ? ' checked' : '') + ' onchange="PAYDUP=this.checked"> ' + t('pDup') + '</label><span class="sp"></span>' + (d.closed ? '' : '<span class="muted">' + t('pInssHint') + '</span>') + '</div>' +
-    '<div class="card tw"><table class="ptab"><tr class="pgh"><th colspan="5"></th><th colspan="5">' + t('pRet') + '</th><th colspan="5">' + t('pDesc') + '</th><th colspan="5">' + t('pDebt') + '</th><th colspan="2"></th></tr><tr>' + H.map((k, i) => '<th' + (i === 2 || i === 4 ? '' : ' class="n"') + (k === 'cPaidX' ? ' title="' + LL('Pago fora do salário: cartas de pagamento de dívida, numerário, transferência ou férias pagas', 'Paid outside the salary: debt payment letters, cash, transfer or leave pay-out') + '"' : '') + '>' + (k === 'cPaidX' ? LL('Pago à parte', 'Paid separately') : t(k)) + '</th>').join('') + '</tr>' +
+    '<div class="card tw"><table class="ptab"><tr class="pgh"><th colspan="5"></th><th colspan="5">' + t('pRet') + '</th><th colspan="5">' + t('pDesc') + '</th><th colspan="4">' + t('pDebt') + '</th><th colspan="2"></th></tr><tr>' + H.map((k, i) => '<th' + (i === 2 || i === 4 ? '' : ' class="n"') + (k === 'cPaidX' ? ' title="' + LL('Pago fora do salário: cartas de pagamento de dívida, numerário, transferência ou férias pagas', 'Paid outside the salary: debt payment letters, cash, transfer or leave pay-out') + '"' : '') + '>' + (k === 'cPaidX' ? LL('Pago à parte', 'Paid separately') : t(k)) + '</th>').join('') + '</tr>' +
     body + totRow(rows, 'ptot') + '</table></div>' +
     '<div class="muted" style="margin:6px 2px">' + esc(rules) + ' · ' + LL('Dívida: saldo actual = saldo anterior + dívida contraída − pagamento (salário) − pago à parte (cartas de pagamento, numerário, férias pagas).', 'Debt: current balance = previous balance + new debt − payment (salary) − paid separately (payment letters, cash, leave pay-out).') + '</div>';
 }
@@ -4503,54 +4506,114 @@ async function excelJs() { if (window.ExcelJS) return window.ExcelJS; await new 
 const imgSize = src => new Promise(ok => { const i = new Image(); i.onload = () => ok([i.naturalWidth, i.naturalHeight]); i.onerror = () => ok([150, 100]); i.src = src; });
 async function payExport() {
   const b = document.getElementById('pxb'); b.disabled = true; b.textContent = t('exporting');
-  try {
-    const X = await excelJs(), d = window._pay, emp = d.empresas || {};
-    const rows = d.rows.filter(r => PAYE === 'all' || (r.ent || '—') === PAYE);
-    const fd = s => s ? s.slice(8) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : '';
-    const sub = 'Folha de salário · ' + fd(d.from) + ' a ' + fd(d.to) + (d.closed ? '' : ' · RASCUNHO');
-    const H2 = ['Nº', 'ID', 'Nome', 'Ef.', 'Setor', 'Salário base', 'H.E', 'Valor das H.Extras', 'Outras rem.', 'Salário bruto', 'Dias de faltas', 'Valor das faltas', 'Minutos atrasos', 'Valor atrasos', 'Outros', 'INSS ' + ((d.cfg || {}).a || 3) + '%', 'Saldo anterior', 'Dívida contraída', 'Pagamento dívida mensal', 'Saldo actual da dívida', 'Total de descontos', 'Salário líquido'];
-    const W = H2.length, NAVY = 'FF1F3864', thin = { style: 'thin', color: { argb: 'FFBBBBBB' } }, box = { top: thin, left: thin, bottom: thin, right: thin };
-    const wb = new X.Workbook(); wb.creator = 'Madigroup HR'; wb.created = new Date();
-    const rs = wb.addWorksheet('Resumo'), sum = [];
-    const ents = [...new Set(rows.map(r => r.ent || '—'))].sort();
-    for (const ent of ents) {
-      const list = rows.filter(r => (r.ent || '—') === ent).sort((a, c) => String(a.nome).localeCompare(String(c.nome)));
-      const e = emp[ent] || { nome: ent }, ws = wb.addWorksheet(String(ent).replace(/[\[\]\*\?\/\\:]/g, ' ').slice(0, 31), { views: [{ state: 'frozen', xSplit: 3, ySplit: 6 }] });
-      ws.getRow(1).height = 26; ws.getRow(2).height = 20; ws.getRow(3).height = 20;
-      const lg = coCode(ent) && LOGO[coCode(ent)];
-      if (lg) { const [w, h] = await imgSize(lg), H = 62, id = wb.addImage({ base64: lg, extension: 'png' }); ws.addImage(id, { tl: { col: 0.15, row: 0.15 }, ext: { width: Math.round(w * H / h), height: H } }); }
-      const c0 = lg ? 4 : 1;
-      ws.getCell(1, c0).value = e.nome; ws.getCell(1, c0).font = { bold: true, size: 14, color: { argb: NAVY } };
-      ws.getCell(2, c0).value = sub + (e.nuit ? ' · NUIT ' + e.nuit : ''); ws.getCell(2, c0).font = { color: { argb: 'FF555555' } };
-      if (e.morada) { ws.getCell(3, c0).value = e.morada; ws.getCell(3, c0).font = { color: { argb: 'FF777777' }, size: 9 }; }
-      const g = Array(W).fill(''); g[5] = 'Retribuições'; g[10] = 'Descontos'; g[16] = 'Dívida';
-      ws.getRow(5).values = g; ws.getRow(6).values = H2;
-      ws.mergeCells(5, 6, 5, 10); ws.mergeCells(5, 11, 5, 16); ws.mergeCells(5, 17, 5, 20);
-      [5, 6].forEach(rn => { const r = ws.getRow(rn); r.height = rn === 6 ? 42 : 18; for (let c = 1; c <= W; c++) { const x = r.getCell(c); x.font = { bold: true, color: { argb: 'FFFFFFFF' } }; x.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } }; x.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; x.border = box; } });
-      const data = list.map((r, i) => { const oth = (r.outras || 0) + (r.bonus || 0) + (r.subs || 0) + (r.vFP || 0);
-        return [i + 1, r.id, r.nome, r.ef, String(r.func || '').split(' — ')[0], r.base, r.heH || 0, r.vHE, oth, r.bruto, r.faltas || 0, r.vFaltas, r.lateMin || 0, r.vAtraso, r.outros, r.inss, r.saldoAnt, r.contraida, r.loans, r.saldoAtual, r.descontos, r.liquido]; });
-      data.forEach((v, i) => { const r = ws.getRow(7 + i); r.values = v; for (let c = 1; c <= W; c++) { const x = r.getCell(c); x.border = box; if (c >= 6) x.numFmt = [7, 11, 13].includes(c) ? '0.##' : '#,##0.00'; if (c === 4) x.numFmt = '0.##'; } r.getCell(W).font = { bold: true }; });
-      const tr = 7 + data.length, tot = ['', '', 'Total (' + list.length + ')', '', ''];
-      for (let c = 5; c < W; c++) tot.push(Math.round(data.reduce((a, x) => a + (Number(x[c]) || 0), 0) * 100) / 100);
-      const T = ws.getRow(tr); T.values = tot;
-      for (let c = 1; c <= W; c++) { const x = T.getCell(c); x.font = { bold: true }; x.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE8F0FE' } }; x.border = box; if (c >= 6) x.numFmt = [7, 11, 13].includes(c) ? '0.##' : '#,##0.00'; }
-      ws.columns.forEach((col, i) => { col.width = i === 0 ? 5 : i === 1 ? 6 : i === 2 ? 30 : i === 3 ? 6 : i === 4 ? 8 : 13; });
-      ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 } };
-      ws.pageSetup.printTitlesRow = '5:6';
-      sum.push([ent, e.nome, list.length, tot[9], tot[15], tot[18], tot[20], tot[21]]);
-    }
-    rs.getCell(1, 1).value = sub; rs.getCell(1, 1).font = { bold: true, size: 14, color: { argb: NAVY } };
-    const SH = ['Entidade', 'Empresa', 'Pessoas', 'Salário bruto', 'INSS', 'Pagamento dívida', 'Total de descontos', 'Salário líquido'];
-    rs.getRow(3).values = SH; for (let c = 1; c <= SH.length; c++) { const x = rs.getRow(3).getCell(c); x.font = { bold: true, color: { argb: 'FFFFFFFF' } }; x.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } }; x.border = box; }
-    const TT = ['Total', '', 0, 0, 0, 0, 0, 0]; sum.forEach(s => { for (let c = 2; c < 8; c++) TT[c] = Math.round((TT[c] + s[c]) * 100) / 100; });
-    sum.concat([TT]).forEach((v, i) => { const r = rs.getRow(4 + i); r.values = v; for (let c = 1; c <= 8; c++) { const x = r.getCell(c); x.border = box; if (c >= 4) x.numFmt = '#,##0.00'; if (i === sum.length) { x.font = { bold: true }; x.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE8F0FE' } }; } } });
-    rs.columns = [{ width: 18 }, { width: 46 }, { width: 9 }, { width: 15 }, { width: 13 }, { width: 16 }, { width: 18 }, { width: 16 }]; rs.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
-    const buf = await wb.xlsx.writeBuffer(), a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-    a.download = 'Salários ' + d.periodo + (PAYE !== 'all' ? ' — ' + PAYE : '') + '.xlsx'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
-    toast(t('fileReady'));
-  } catch (e) { toast(t('error') + ': ' + e); }
+  try { await payExcel(await excelJs(), window._pay, PAYE); toast(t('fileReady')); } catch (e) { toast(t('error') + ': ' + e); }
   b.disabled = false; b.textContent = t('exportS');
+}
+/* v108: every calculated cell is an Excel formula (so the sheet shows how each amount is reached); filter on the header row; no frozen
+ * rows/columns; payments made apart are a negative part of «Dívida contraída»; «Resumo» = money to pay per company + cash count. */
+async function payExcel(X, d, ent0) {
+  const emp = d.empresas || {}, cfg = d.cfg || {}, M1 = Number(cfg.n) || 1.5, M2 = Number(cfg.s) || 2, IT = Number(cfg.a) || 3;
+  const rows = d.rows.filter(r => ent0 === 'all' || (r.ent || '—') === ent0);
+  const fd = s => s ? s.slice(8) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : '';
+  const sub = 'Folha de salário · ' + fd(d.from) + ' a ' + fd(d.to);
+  const H2 = ['Nº', 'ID', 'Nome', 'Ef.', 'Setor', 'Salário base', 'H.E', 'Valor das H.Extras', 'Outras rem.', 'Salário bruto', 'Dias de faltas', 'Valor das faltas', 'Minutos atrasos', 'Valor atrasos', 'INSS ' + IT + '%', 'Saldo anterior', 'Dívida contraída', 'Pagamento dívida mensal', 'Saldo actual da dívida', 'Total de descontos', 'Salário líquido', 'Categoria'];
+  const W = H2.length, NAVY = 'FF1F3864', thin = { style: 'thin', color: { argb: 'FFBBBBBB' } }, box = { top: thin, left: thin, bottom: thin, right: thin };
+  const MONEY = '#,##0.00', R2 = v => Math.round((Number(v) || 0) * 100) / 100, n = v => Number(v) || 0;
+  const head = (cell, size) => { cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: size || 11 }; cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } }; cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; cell.border = box; };
+  const wb = new X.Workbook(); wb.creator = 'Madigroup HR'; wb.created = new Date();
+  const rs = wb.addWorksheet('Resumo'), sums = [];
+  const ents = [...new Set(rows.map(r => r.ent || '—'))].sort();
+  for (const ent of ents) {
+    const list = rows.filter(r => (r.ent || '—') === ent).sort((a, c) => String(a.nome).localeCompare(String(c.nome)));
+    const e = emp[ent] || { nome: ent }, name = String(ent).replace(/[\[\]\*\?\/\\:]/g, ' ').slice(0, 31), ws = wb.addWorksheet(name);
+    ws.getRow(1).height = 26; ws.getRow(2).height = 18; ws.getRow(3).height = 18;
+    const lg = coCode(ent) && LOGO[coCode(ent)];
+    if (lg) { const [w, h] = await imgSize(lg), HH = 62, id = wb.addImage({ base64: lg, extension: 'png' }); ws.addImage(id, { tl: { col: 0.15, row: 0.15 }, ext: { width: Math.round(w * HH / h), height: HH } }); }
+    const c0 = lg ? 4 : 1;
+    ws.getCell(1, c0).value = e.nome; ws.getCell(1, c0).font = { bold: true, size: 14, color: { argb: NAVY } };
+    ws.getCell(2, c0).value = sub + (e.nuit ? ' · NUIT ' + e.nuit : ''); ws.getCell(2, c0).font = { color: { argb: 'FF555555' } };
+    if (e.morada) { ws.getCell(3, c0).value = e.morada; ws.getCell(3, c0).font = { color: { argb: 'FF777777' }, size: 9 }; }
+    const g = Array(W).fill(''); g[5] = 'Retribuições'; g[10] = 'Descontos'; g[15] = 'Dívida';
+    ws.getRow(5).values = g; ws.getRow(6).values = H2;
+    ws.mergeCells(5, 6, 5, 10); ws.mergeCells(5, 11, 5, 15); ws.mergeCells(5, 16, 5, 19);
+    for (let c = 1; c <= W; c++) { head(ws.getRow(5).getCell(c)); head(ws.getRow(6).getCell(c)); }
+    ws.getRow(6).height = 42;
+    const first = 7;
+    list.forEach((r, i) => {
+      const x = first + i, row = ws.getRow(x), set = (col, v) => { row.getCell(col).value = v; };
+      /* if a formula would not give exactly the app's figure (rounding, a manual exception…), the app's figure is written instead */
+      const F = (col, f, calc, app) => set(col, Math.abs(R2(calc) - R2(app)) <= 0.011 ? { formula: f, result: R2(app) } : R2(app));
+      const oth = n(r.outras) + n(r.bonus) + n(r.subs) + n(r.vFP), Hh = n(r.horas) || 180, dom = n(r.heDom), he = n(r.heH);
+      set(1, i + 1); set(2, r.id); set(3, r.nome); set(4, n(r.ef)); set(5, String(r.func || '').split(/\s*[—–]\s*|\s+-\s+/)[0].trim()); set(6, n(r.base));
+      set(7, he);
+      F(8, 'ROUND(F' + x + '/' + Hh + '*((G' + x + '-' + dom + ')*' + M1 + '+' + dom + '*' + M2 + '),2)', n(r.base) / Hh * ((he - dom) * M1 + dom * M2), r.vHE);
+      set(9, R2(oth));
+      F(10, 'ROUND(F' + x + '/30*D' + x + '+H' + x + '+I' + x + ',2)', n(r.base) / 30 * n(r.ef) + n(r.vHE) + oth, r.bruto);
+      set(11, n(r.faltas));
+      F(12, 'ROUND(F' + x + '/30*K' + x + ',2)', n(r.base) / 30 * n(r.faltas), r.vFaltas);
+      set(13, n(r.lateMin));
+      F(14, 'ROUND(F' + x + '/' + Hh + '/60*M' + x + ',2)', n(r.base) / Hh / 60 * n(r.lateMin), r.vAtraso);
+      const ib = n(r.ib), outI = r.ibOut ? n(r.outras) : 0;
+      if (!(n(r.ef) > 0) || !ib) F(15, '0', 0, r.inss);
+      else if (ib === n(r.base)) F(15, 'ROUND((F' + x + '*D' + x + '/30' + (outI ? '+' + outI : '') + ')*' + IT + '%,2)', (n(r.base) * n(r.ef) / 30 + outI) * IT / 100, r.inss);
+      else F(15, 'ROUND((' + ib + '*D' + x + '/30' + (outI ? '+' + outI : '') + ')*' + IT + '%,2)', (ib * n(r.ef) / 30 + outI) * IT / 100, r.inss);
+      set(16, R2(r.saldoAnt));
+      const nv = R2(r.contraida), pFP = R2(r.pagoFP), pDir = R2(r.pagoDir), parts = [nv ? String(nv) : '', pFP ? '-' + pFP : '', pDir ? '-' + pDir : ''].filter(Boolean);
+      set(17, parts.length > 1 || (parts.length === 1 && parts[0][0] === '-') ? { formula: (parts[0][0] === '-' ? '0' : '') + parts.join(''), result: R2(nv - pFP - pDir) } : nv);
+      set(18, R2(r.loans));
+      F(19, 'ROUND(P' + x + '+Q' + x + '-R' + x + ',2)', n(r.saldoAnt) + nv - pFP - pDir - n(r.loans), r.saldoAtual);
+      const outros = R2(r.outros);
+      F(20, 'ROUND(L' + x + '+N' + x + '+O' + x + '+R' + x + (outros ? '+' + outros : '') + ',2)', n(r.vFaltas) + n(r.vAtraso) + n(r.inss) + n(r.loans) + outros, r.descontos);
+      F(21, 'ROUND(J' + x + '-T' + x + ',2)', n(r.bruto) - n(r.descontos), r.liquido);
+      set(22, r.cat || '');
+      for (let c = 1; c <= W; c++) { const cell = row.getCell(c); cell.border = box; if (c >= 6 && c <= 21 && c !== 7 && c !== 11 && c !== 13) cell.numFmt = MONEY; if ([4, 7, 11, 13].includes(c)) cell.numFmt = '0.##'; }
+      row.getCell(21).font = { bold: true };
+    });
+    const last = first + list.length - 1, tr = last + 1, T = ws.getRow(tr);
+    T.getCell(3).value = 'Total (' + list.length + ')';
+    for (let c = 6; c <= 21; c++) { const L = ws.getColumn(c).letter; T.getCell(c).value = list.length ? { formula: 'SUM(' + L + first + ':' + L + last + ')' } : 0; }
+    for (let c = 1; c <= W; c++) { const cell = T.getCell(c); cell.font = { bold: true }; cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE8F0FE' } }; cell.border = box; if (c >= 6 && c <= 21) cell.numFmt = [7, 11, 13].includes(c) ? '0.##' : MONEY; }
+    if (list.length) ws.autoFilter = { from: { row: 6, column: 1 }, to: { row: last, column: W } };
+    ws.columns.forEach((col, i) => { col.width = i === 0 ? 5 : i === 1 ? 6 : i === 2 ? 30 : i === 3 ? 6 : i === 4 ? 9 : i === W - 1 ? 11 : 13; });
+    ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 }, printTitlesRow: '5:6' };
+    sums.push({ ent, nome: e.nome, sheet: "'" + name.replace(/'/g, "''") + "'", first, last: Math.max(last, first), tr });
+  }
+  /* Resumo: money to pay per company (Valor grande − Gerentes − Promotoras) + cash count by notes and coins */
+  rs.getCell('A1').value = sub; rs.getCell('A1').font = { bold: true, size: 14, color: { argb: NAVY } };
+  const SH = ['Empresa', 'Valor grande (líquido)', 'Gerentes', 'Promotoras', 'Valor a pagar', 'Observações'];
+  rs.getRow(3).values = SH; for (let c = 1; c <= 6; c++) head(rs.getRow(3).getCell(c));
+  sums.forEach((s, i) => {
+    const x = 4 + i, r = rs.getRow(x), rng = c => s.sheet + '!' + c + s.first + ':' + c + s.last;
+    r.getCell(1).value = s.ent;
+    r.getCell(2).value = { formula: s.sheet + '!U' + s.tr };
+    r.getCell(3).value = { formula: 'SUMIFS(' + rng('U') + ',' + rng('V') + ',"Gerente")' };
+    r.getCell(4).value = { formula: 'SUMIFS(' + rng('U') + ',' + rng('V') + ',"Promotora")' };
+    r.getCell(5).value = { formula: 'B' + x + '-C' + x + '-D' + x };
+  });
+  const tx = 4 + sums.length, TR = rs.getRow(tx);
+  TR.getCell(1).value = 'Total'; ['B', 'C', 'D', 'E'].forEach((L, k) => { TR.getCell(k + 2).value = { formula: 'SUM(' + L + '4:' + L + (tx - 1) + ')' }; });
+  for (let y = 4; y <= tx; y++) for (let c = 1; c <= 6; c++) { const cell = rs.getRow(y).getCell(c); cell.border = box; if (c >= 2 && c <= 5) cell.numFmt = MONEY; if (y === tx) { cell.font = { bold: true }; cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE8F0FE' } }; } }
+  const NOTES = [1000, 500, 200, 100, 50, 20, 10, 5, 2, 1, 0.5];
+  const block = (col, title, excelF) => {
+    const L = k => String.fromCharCode(col.charCodeAt(0) + k), r0 = 3;
+    rs.getCell(L(0) + r0).value = title; rs.mergeCells(L(0) + r0 + ':' + L(2) + r0); head(rs.getCell(L(0) + r0));
+    rs.getCell(L(0) + (r0 + 1)).value = 'Nota / moeda'; rs.getCell(L(1) + (r0 + 1)).value = 'Quantidade'; rs.getCell(L(2) + (r0 + 1)).value = 'Valor';
+    [0, 1, 2].forEach(k => head(rs.getCell(L(k) + (r0 + 1)), 10));
+    NOTES.forEach((v, i) => { const y = r0 + 2 + i; rs.getCell(L(0) + y).value = v; rs.getCell(L(0) + y).numFmt = '#,##0.##'; rs.getCell(L(1) + y).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF8D6' } }; rs.getCell(L(2) + y).value = { formula: L(0) + y + '*' + L(1) + y }; rs.getCell(L(2) + y).numFmt = MONEY; [0, 1, 2].forEach(k => rs.getCell(L(k) + y).border = box); });
+    const ye = r0 + 2 + NOTES.length;
+    rs.getCell(L(0) + ye).value = 'Total do dinheiro'; rs.getCell(L(2) + ye).value = { formula: 'SUM(' + L(2) + (r0 + 2) + ':' + L(2) + (ye - 1) + ')' };
+    rs.getCell(L(0) + (ye + 1)).value = 'Total da folha'; rs.getCell(L(2) + (ye + 1)).value = { formula: excelF };
+    rs.getCell(L(0) + (ye + 2)).value = 'Diferença'; rs.getCell(L(2) + (ye + 2)).value = { formula: L(2) + ye + '-' + L(2) + (ye + 1) };
+    [ye, ye + 1, ye + 2].forEach(y => { rs.getCell(L(0) + y).font = { bold: true }; rs.getCell(L(2) + y).font = { bold: true }; rs.getCell(L(2) + y).numFmt = MONEY; [0, 1, 2].forEach(k => rs.getCell(L(k) + y).border = box); });
+    return L(2) + ye;
+  };
+  const cg = block('H', 'Caixa grande', 'E' + tx);
+  block('L', 'Trocado', 'E' + tx + '-' + cg);
+  rs.columns = [{ width: 18 }, { width: 20 }, { width: 14 }, { width: 14 }, { width: 16 }, { width: 30 }, { width: 3 }, { width: 16 }, { width: 12 }, { width: 15 }, { width: 3 }, { width: 16 }, { width: 12 }, { width: 15 }];
+  rs.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
+  const buf = await wb.xlsx.writeBuffer(), a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  a.download = 'Salários ' + d.periodo + (ent0 !== 'all' ? ' — ' + ent0 : '') + '.xlsx'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
 }
 
 /* ---------- Payroll: Excel layout, INSS edit, company details, receipts (6 per A4) ---------- */
