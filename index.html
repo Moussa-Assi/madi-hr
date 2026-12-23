@@ -1266,12 +1266,12 @@ async function closeLoans() {
 }
 function loanToP(x) { return { n: x.n, id: x.id, tipo: x.tipo, data: x.data, total: x.total, prest: x.prest, inicio: x.inicio, pagoAntes: x.pagoAntes, ent: x.ent, ref: x.ref, estado: x.estado, notas: x.notas, fonte: x.fonte, prestB: x.prestB }; }
 async function assignLoan(n) {
-  const x = CACHE.loans.rows.filter(r => r.n === n)[0]; const id = pid(val('as' + n)); if (!id) return toast(t('required'));
+  const x = (CACHE.loans || window._loansD).rows.filter(r => r.n === n)[0]; const id = pid(val('as' + n)); if (!id) return toast(t('required'));
   const p = loanToP(x); p.id = id; p.notas = String(x.notas || '').replace('Sem pessoa — atribuir', 'Atribuído');
   try { await call('loanSave', p); invalidate(); toast(t('saved')); render(); } catch (e) { toast(t('error') + ': ' + e); }
 }
 async function loanPerson(id) {
-  const d = CACHE.loans || await need('loans');
+  const d = CACHE.loans || await need('loans'); window._loansD = d;
   const L = d.rows.filter(x => x.id === id).sort((a, b) => a.data < b.data ? 1 : -1);
   const h = d.history.filter(x => x.id === id).sort((a, b) => a.periodo < b.periodo ? 1 : -1);
   const hkeys = JSON.stringify(L.map(x => String(x.n))).replace(/"/g, "'");
@@ -1284,17 +1284,17 @@ async function loanPerson(id) {
       h.map(x => '<tr><td class="muted" style="white-space:nowrap">' + entD(x.regEm) + '</td><td>' + x.periodo + '</td><td>' + esc((d.rows.filter(r => r.n === x.n)[0] || {}).ref || x.n) + '</td><td class="n">' + money(x.valor) + '</td><td>' + esc(x.tipo) + '</td><td>' + fmtD(x.data) + '</td><td class="muted">' + esc(x.notas) + '</td></tr>').join('') + '</table></div>' : ''));
 }
 function planForm(n) {
-  const x = CACHE.loans.rows.filter(r => r.n === n)[0];
+  const x = (CACHE.loans || window._loansD).rows.filter(r => r.n === n)[0];
   document.getElementById('inll').innerHTML = '<div class="inline"><b>' + t('changeDed') + ' · ' + esc(x.ref || x.n) + '</b><input type="number" id="pl_v" value="' + x.previsto + '" style="width:120px"><input id="pl_n" placeholder="' + t('note') + '" style="flex:1"><button class="btn" onclick="savePlan(' + n + ',' + x.id + ')">' + t('save') + '</button><button class="btn sec" onclick="document.getElementById(\'inll\').innerHTML=\'\'">' + t('cancel') + '</button></div>';
 }
 async function savePlan(n, id) { try { await call('loanPlan', { n: n, valor: val('pl_v'), notas: val('pl_n') }); invalidate(); CACHE.loans = await call('loans'); toast(t('saved')); loanPerson(id); render(); } catch (e) { toast(t('error') + ': ' + e); } }
 function payForm(n) {
-  const x = CACHE.loans.rows.filter(r => r.n === n)[0];
+  const x = (CACHE.loans || window._loansD).rows.filter(r => r.n === n)[0];
   document.getElementById('inll').innerHTML = '<div class="inline"><b>' + t('payment') + ' · ' + esc(x.ref || x.n) + '</b><input type="number" id="pf_v" placeholder="' + t('amount') + '" style="width:120px"><input type="date" id="pf_d" value="' + todayStr() + '">' +
     '<select id="pf_t"><option value="Pagamento direto">' + t('payCash') + '</option><option value="Ajuste">' + t('payAdj') + '</option></select><input id="pf_n" placeholder="' + t('note') + '" style="flex:1"><button class="btn" onclick="savePay(' + n + ',' + x.id + ')">' + t('save') + '</button><button class="btn sec" onclick="document.getElementById(\'inll\').innerHTML=\'\'">' + t('cancel') + '</button></div>';
 }
 async function savePay(n, id) { if (!val('pf_v')) return toast(t('required')); try { await call('loanPay', { n: n, valor: val('pf_v'), data: val('pf_d'), tipo: val('pf_t'), notas: val('pf_n') }); invalidate(); CACHE.loans = await call('loans'); toast(t('saved')); loanPerson(id); render(); } catch (e) { toast(t('error') + ': ' + e); } }
-function loanFormN(n) { loanForm(CACHE.loans.rows.filter(r => r.n === n)[0]); }
+function loanFormN(n) { loanForm((CACHE.loans || window._loansD).rows.filter(r => r.n === n)[0]); }
 async function loanForm(x, presetId) {
   modal(x ? t('edit') + ' · ' + esc(x.ref || x.n) : t('newLoan').replace('+ ', ''), '', '');
   const dl = await peopleDL();
