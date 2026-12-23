@@ -4556,7 +4556,8 @@ async function payExcel(X, d, ent0) {
     const lg = coCode(ent) && LOGO[coCode(ent)];
     ws.getRow(1).height = lg ? 50 : 6; ws.getRow(2).height = 22; ws.getRow(3).height = 16; ws.getRow(4).height = 14;
     const ttl = (r0, v, font) => { ws.mergeCells(r0, 1, r0, W); const c = ws.getCell(r0, 1); c.value = v; c.font = font; c.alignment = { horizontal: 'center', vertical: 'middle' }; };
-    ttl(2, e.nome, { bold: true, size: 14, color: { argb: NAVY } });
+    const br = (String(ent).match(/\(([^)]+)\)/) || [])[1] || '', brT = !br ? '' : /^sede$/i.test(br) ? 'Sede' : /^sucursal$/i.test(br) ? 'Sucursal' : 'Sucursal ' + br;
+    ttl(2, e.nome + (brT ? ' — ' + brT : ''), { bold: true, size: 14, color: { argb: NAVY } });
     ttl(3, sub + (e.nuit ? ' · NUIT ' + e.nuit : ''), { color: { argb: 'FF555555' } });
     ttl(4, e.morada || '', { color: { argb: 'FF777777' }, size: 9 });
     const g = Array(W).fill(''); g[5] = 'Retribuições'; g[10] = 'Descontos'; g[15] = 'Dívida';
@@ -4620,7 +4621,11 @@ async function payExcel(X, d, ent0) {
     sg(sr + 5, 'Moussa Assi', { font: { bold: true, size: 11 } });
     sg(sr + 6, 'Gerente Administrativo e Financeiro', { font: { size: 10, color: { argb: 'FF555555' } } });
     /* print: A4 landscape, one page wide — hide the columns you do not need and the rest prints bigger */
-    ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: list.length <= 45 ? 1 : 0, paperSize: 9, horizontalCentered: true, printArea: 'A1:' + ws.getColumn(W).letter + (tr + 9), margins: { left: 0.2, right: 0.2, top: 0.3, bottom: 0.3, header: 0.1, footer: 0.1 }, printTitlesRow: '5:6' };
+    /* one page only if it already fits at the full-width scale (never shrink the text to keep it on one page) */
+    let wPx = 0; for (let c = 1; c <= W; c++) if (!ws.getColumn(c).hidden) wPx += (ws.getColumn(c).width || 9) * 7 + 5;
+    let hPt = 0; for (let y = 1; y <= tr + 9; y++) hPt += ws.getRow(y).height || 15;
+    const onePg = hPt * 0.3528 * (282 / (wPx * 0.2646)) <= 205;   // ≤ ~5 % smaller at most, not visible
+    ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: onePg ? 1 : 0, paperSize: 9, horizontalCentered: true, printArea: 'A1:' + ws.getColumn(W).letter + (tr + 9), margins: { left: 0.2, right: 0.2, top: 0.3, bottom: 0.3, header: 0.1, footer: 0.1 }, printTitlesRow: '5:6' };
     sums.push({ ent, nome: e.nome, sheet: "'" + name.replace(/'/g, "''") + "'", first, last: Math.max(last, first), tr });
   }
   /* Resumo: what is really paid in cash per company. Valor grande = total of the payroll sheet; Gerentes = on record only, never paid here;
