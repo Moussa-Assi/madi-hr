@@ -4511,9 +4511,13 @@ async function payExport() {
 }
 /* v108: every calculated cell is an Excel formula (so the sheet shows how each amount is reached); filter on the header row; no frozen
  * rows/columns; payments made apart are a negative part of «Dívida contraída»; «Resumo» = money to pay per company + cash count. */
+/* who is paid where (Resumo): managers are only on record (not paid from this payroll); Galerie Madi promotoras are paid by CPCM (Sede);
+ * Carlos Henriques is registered in CPCM but works for (is paid by) Galerie Madi; Zaina Cadre is paid by bank; Aly Khalifeh is not exported */
+const PAY_RS = { hide: [23], move: { 5: 'Galerie Madi' }, bank: [121] };
+const payCat = r => PAY_RS.move[r.id] ? '→ ' + PAY_RS.move[r.id] : PAY_RS.bank.includes(r.id) ? 'Banco' : (r.cat || '');
 async function payExcel(X, d, ent0) {
   const emp = d.empresas || {}, cfg = d.cfg || {}, M1 = Number(cfg.n) || 1.5, M2 = Number(cfg.s) || 2, IT = Number(cfg.a) || 3;
-  const rows = d.rows.filter(r => ent0 === 'all' || (r.ent || '—') === ent0);
+  const rows = d.rows.filter(r => (ent0 === 'all' || (r.ent || '—') === ent0) && !PAY_RS.hide.includes(r.id));
   const fd = s => s ? s.slice(8) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : '';
   const sub = 'Folha de salário · ' + fd(d.from) + ' a ' + fd(d.to);
   const H2 = ['Nº', 'ID', 'Nome', 'Ef.', 'Setor', 'Salário base', 'H.E', 'Valor das H.Extras', 'Outras rem.', 'Salário bruto', 'Dias de faltas', 'Valor das faltas', 'Minutos atrasos', 'Valor atrasos', 'INSS ' + IT + '%', 'Saldo anterior', 'Dívida contraída', 'Pagamento dívida mensal', 'Saldo actual da dívida', 'Total de descontos', 'Salário líquido', 'Categoria'];
@@ -4565,7 +4569,7 @@ async function payExcel(X, d, ent0) {
       const outros = R2(r.outros);
       F(20, 'ROUND(L' + x + '+N' + x + '+O' + x + '+R' + x + (outros ? '+' + outros : '') + ',2)', n(r.vFaltas) + n(r.vAtraso) + n(r.inss) + n(r.loans) + outros, r.descontos);
       F(21, 'ROUND(J' + x + '-T' + x + ',2)', n(r.bruto) - n(r.descontos), r.liquido);
-      set(22, r.cat || '');
+      set(22, payCat(r));
       for (let c = 1; c <= W; c++) { const cell = row.getCell(c); cell.border = box; if (c >= 6 && c <= 21 && c !== 7 && c !== 11 && c !== 13) cell.numFmt = MONEY; if ([4, 7, 11, 13].includes(c)) cell.numFmt = '0.##'; }
       row.getCell(21).font = { bold: true };
     });
@@ -4578,21 +4582,33 @@ async function payExcel(X, d, ent0) {
     ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 }, printTitlesRow: '5:6' };
     sums.push({ ent, nome: e.nome, sheet: "'" + name.replace(/'/g, "''") + "'", first, last: Math.max(last, first), tr });
   }
-  /* Resumo: money to pay per company (Valor grande − Gerentes − Promotoras) + cash count by notes and coins */
+  /* Resumo: what is really paid in cash per company. Valor grande = total of the payroll sheet; Gerentes = on record only, never paid here;
+   * Promotoras: Galerie Madi's are paid by CPCM (Sede); CPCM (Sede)'s own are shown but paid there; K Import (Nampula): only the Shoprite
+   * promotoras are paid from here; K Import (Beira): nothing from here; K Import (Sede): Zaina Cadre (bank) is taken out. */
   rs.getCell('A1').value = sub; rs.getCell('A1').font = { bold: true, size: 14, color: { argb: NAVY } };
-  const SH = ['Empresa', 'Valor grande (líquido)', 'Gerentes', 'Promotoras', 'Valor a pagar', 'Observações'];
-  rs.getRow(3).values = SH; for (let c = 1; c <= 6; c++) head(rs.getRow(3).getCell(c));
+  const SH = ['Empresa', 'Valor grande (total da folha)', 'Gerentes (não pagos aqui)', 'Promotoras / banco', 'Transferências entre empresas', 'Valor a pagar', 'Observações'];
+  rs.getRow(3).values = SH; for (let c = 1; c <= 7; c++) head(rs.getRow(3).getCell(c)); rs.getRow(3).height = 32;
+  const SX = {}; sums.forEach(s => { SX[s.ent] = s; });
+  const SI = (ent, cat) => { const s = SX[ent]; if (!s) return '0'; const rg = c => s.sheet + '!' + c + s.first + ':' + c + s.last; return 'SUMIFS(' + rg('U') + ',' + rg('V') + ',"' + cat + '")'; };
+  const isGM = e => /^galer/i.test(e), isSede = e => /^cpcm.*sede/i.test(e), isKN = e => /^k\s*import.*nampula/i.test(e), isKB = e => /^k\s*import.*beira/i.test(e), isKS = e => /^k\s*import.*sede/i.test(e);
+  const gmEnt = ents.find(isGM) || 'Galerie Madi', sedeEnt = ents.find(isSede) || 'CPCM (Sede)';
   sums.forEach((s, i) => {
-    const x = 4 + i, r = rs.getRow(x), rng = c => s.sheet + '!' + c + s.first + ':' + c + s.last;
-    r.getCell(1).value = s.ent;
+    const x = 4 + i, r = rs.getRow(x), e = s.ent;
+    r.getCell(1).value = e;
     r.getCell(2).value = { formula: s.sheet + '!U' + s.tr };
-    r.getCell(3).value = { formula: 'SUMIFS(' + rng('U') + ',' + rng('V') + ',"Gerente")' };
-    r.getCell(4).value = { formula: 'SUMIFS(' + rng('U') + ',' + rng('V') + ',"Promotora")' };
-    r.getCell(5).value = { formula: 'B' + x + '-C' + x + '-D' + x };
+    r.getCell(3).value = { formula: SI(e, 'Gerente') };
+    let D = SI(e, 'Promotora'), E = '0', Fm = 'B' + x + '-C' + x + '-D' + x + '+E' + x, obs = '';
+    if (isSede(e)) { E = SI(gmEnt, 'Promotora') + '-' + SI(e, '→ ' + gmEnt); Fm = 'B' + x + '-C' + x + '+E' + x; obs = 'Promotoras próprias pagas aqui (só informação) · + promotoras da Galerie Madi · − Carlos Henriques (pago pela Galerie Madi)'; }
+    else if (isGM(e)) { E = SI(sedeEnt, '→ ' + e); obs = 'Promotoras pagas pela CPCM (Sede) · + Carlos Henriques (registado na CPCM)'; }
+    else if (isKN(e)) { Fm = 'D' + x; obs = 'Só as promotoras Shoprite; o resto é pago em Nampula'; }
+    else if (isKB(e)) { Fm = '0'; obs = 'Nada é pago daqui'; }
+    else if (isKS(e)) { D = SI(e, 'Promotora') + '+' + SI(e, 'Banco'); obs = 'Zaina Cadre — paga por banco'; }
+    r.getCell(4).value = { formula: D }; r.getCell(5).value = { formula: E }; r.getCell(6).value = { formula: Fm }; r.getCell(7).value = obs;
+    r.getCell(6).font = { bold: true }; r.getCell(7).alignment = { wrapText: true, vertical: 'top' }; r.getCell(7).font = { size: 9, color: { argb: 'FF555555' } };
   });
   const tx = 4 + sums.length, TR = rs.getRow(tx);
-  TR.getCell(1).value = 'Total'; ['B', 'C', 'D', 'E'].forEach((L, k) => { TR.getCell(k + 2).value = { formula: 'SUM(' + L + '4:' + L + (tx - 1) + ')' }; });
-  for (let y = 4; y <= tx; y++) for (let c = 1; c <= 6; c++) { const cell = rs.getRow(y).getCell(c); cell.border = box; if (c >= 2 && c <= 5) cell.numFmt = MONEY; if (y === tx) { cell.font = { bold: true }; cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE8F0FE' } }; } }
+  TR.getCell(1).value = 'Total'; ['B', 'C', 'D', 'E', 'F'].forEach((L, k) => { TR.getCell(k + 2).value = { formula: 'SUM(' + L + '4:' + L + (tx - 1) + ')' }; });
+  for (let y = 4; y <= tx; y++) for (let c = 1; c <= 7; c++) { const cell = rs.getRow(y).getCell(c); cell.border = box; if (c >= 2 && c <= 6) cell.numFmt = MONEY; if (y === tx) { cell.font = { bold: true }; cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE8F0FE' } }; } }
   const NOTES = [1000, 500, 200, 100, 50, 20, 10, 5, 2, 1, 0.5];
   const block = (col, title, excelF) => {
     const L = k => String.fromCharCode(col.charCodeAt(0) + k), r0 = 3;
@@ -4607,9 +4623,9 @@ async function payExcel(X, d, ent0) {
     [ye, ye + 1, ye + 2].forEach(y => { rs.getCell(L(0) + y).font = { bold: true }; rs.getCell(L(2) + y).font = { bold: true }; rs.getCell(L(2) + y).numFmt = MONEY; [0, 1, 2].forEach(k => rs.getCell(L(k) + y).border = box); });
     return L(2) + ye;
   };
-  const cg = block('H', 'Caixa grande', 'E' + tx);
-  block('L', 'Trocado', 'E' + tx + '-' + cg);
-  rs.columns = [{ width: 18 }, { width: 20 }, { width: 14 }, { width: 14 }, { width: 16 }, { width: 30 }, { width: 3 }, { width: 16 }, { width: 12 }, { width: 15 }, { width: 3 }, { width: 16 }, { width: 12 }, { width: 15 }];
+  const cg = block('I', 'Caixa grande', 'F' + tx);
+  block('M', 'Trocado', 'F' + tx + '-' + cg);
+  rs.columns = [{ width: 18 }, { width: 16 }, { width: 14 }, { width: 14 }, { width: 15 }, { width: 16 }, { width: 38 }, { width: 3 }, { width: 16 }, { width: 12 }, { width: 15 }, { width: 3 }, { width: 16 }, { width: 12 }, { width: 15 }];
   rs.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
   const buf = await wb.xlsx.writeBuffer(), a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
