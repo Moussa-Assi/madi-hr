@@ -2665,7 +2665,7 @@ async function sigPrint() {
 /* ---------- v72 Promotoras presence sheet: one page per promotora, period closing → closing, Mon–Fri, 4 times + client responsible signature ---------- */
 async function presSheets() {
   const P = CACHE.people || (CACHE.people = await call('people'));
-  const L = P.filter(p => p.dept === 'Promotoras' && p.estado !== 'Inativo' && !/k\s*import/i.test(String(p.ent || ''))).sort((a, b) => Number(a.id) - Number(b.id));
+  const L = P.filter(p => isPsPerson(p) && p.estado !== 'Inativo' && !/k\s*import/i.test(String(p.ent || ''))).sort((a, b) => Number(a.id) - Number(b.id));
   const m = CACHE.month || (CACHE.month = await call('month'));
   const nxF = ymdAdd(m.to, 1), nxT = ymdAdd(nxF, 0).slice(0, 8) + '25';
   const nxTo = (() => { const d = new Date(nxF + 'T12:00:00'); d.setMonth(d.getMonth() + 1); d.setDate(25); return d.toISOString().slice(0, 10); })();
@@ -2675,12 +2675,14 @@ async function presSheets() {
     '<label class="full">' + LL('Promotora', 'Promotora') + '<select id="ps_w"><option value="*">' + LL('Todas', 'All') + ' (' + L.length + ')</option>' + L.map(p => '<option value="' + p.id + '">' + p.id + ' · ' + esc(p.nome) + '</option>').join('') + '</select></label></div>' +
     '<div class="act"><button class="btn sec" onclick="closeModal()">' + t('cancel') + '</button><button class="btn" onclick="presPrint()">🖨 ' + LL('Imprimir', 'Print') + '</button></div>');
 }
+/* promotoras by department or by role (PRM), e.g. Tania Sitoe (department Loja) */
+const isPsPerson = p => p.dept === 'Promotoras' || /^PRM\b/i.test(String(p.func || '').trim());
 const PS_DOW = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 function ymdAdd(d, n) { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); }
 async function presPrint() {
   const P = CACHE.people || (CACHE.people = await call('people'));
   const pr = [val('ps_a'), val('ps_b')], w = val('ps_w'); if (!pr[0] || !pr[1] || pr[1] < pr[0]) return toast(LL('Datas do período inválidas', 'Invalid period dates'));
-  const L = P.filter(p => p.dept === 'Promotoras' && p.estado !== 'Inativo' && !/k\s*import/i.test(String(p.ent || '')) && (w === '*' || String(p.id) === w)).sort((a, b) => Number(a.id) - Number(b.id));
+  const L = P.filter(p => isPsPerson(p) && p.estado !== 'Inativo' && !/k\s*import/i.test(String(p.ent || '')) && (w === '*' || String(p.id) === w)).sort((a, b) => Number(a.id) - Number(b.id));
   let hol = {}; try { const yrs = [...new Set([pr[0].slice(0, 4), pr[1].slice(0, 4)])]; for (const y of yrs) { const h = await call('holidays', { year: Number(y) }); (h.rows || []).forEach(r => { if (r.ativo === 'Sim') hol[r.data] = r.nome; }); } } catch (e) {}
   const days = []; for (let d = pr[0]; d <= pr[1]; d = ymdAdd(d, 1)) days.push(d);   /* Monday → Saturday; Sunday = a grey separator line between weeks */
   closeModal();
