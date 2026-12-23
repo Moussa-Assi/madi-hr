@@ -4255,10 +4255,22 @@ function renderApprovals(d) {
   document.getElementById('main').innerHTML = '<div class="bar"><b>' + t('approvals') + '</b><span class="sp"></span><button class="btn sec" onclick="assistAdmin()">' + t('assistants') + '</button></div>' +
     '<div class="bar"><input id="apq" type="search" placeholder="🔎 ' + LL('Procurar por referência, nome, Nº ou código da carta (ex.: FA/CP/02/12/26, Gentil, RH-00093)', 'Search by reference, name, Nº or letter code (e.g. FA/CP/02/12/26, Gentil, RH-00093)') + '" style="flex:1;min-width:240px" oninput="apSearch()" value="' + esc(window.APQ || '') + '"></div><div id="apRes"></div>' +
     (pend.some(r => r.tipo === 'Horas extra') ? '<div class="bar"><span class="muted">' + pend.filter(r => r.tipo === 'Horas extra').length + ' ' + LL('linha(s) de horas extra à espera', 'overtime line(s) waiting') + '</span><span class="sp"></span><button class="btn" onclick="otApproveAll()">✓ ' + LL('Aprovar todas as horas extra', 'Approve all overtime') + '</button></div>' : '') +
+    apDraftsHtml(d) +
     (pend.length ? '<div class="pend">' + pend.map(card).join('') + '</div>' : '<div class="card"><div class="load">' + t('noApprovals') + '</div></div>') +
     (done.length ? '<div class="card tw" style="margin-top:14px"><h3>' + t('recent') + '</h3><table><tr><th>Nº</th><th>' + t('type') + '</th><th>' + t('ref') + '</th><th>' + t('person') + '</th><th></th><th>' + t('status2') + '</th><th>' + t('subBy') + '</th><th>' + t('decNote') + '</th><th></th></tr>' +
       done.map(r => '<tr><td>' + r.n + '</td><td>' + rtTag(r.tipo) + '</td><td style="white-space:nowrap;font-family:monospace">' + esc((r.dados || {}).ref || '') + '</td><td>' + esc(r.nome) + '</td><td>' + reqSummary(r) + '</td><td>' + stwTag(r.estado) + '</td><td>' + esc(r.por) + '</td><td class="muted">' + esc(r.decNota) + '</td><td style="white-space:nowrap"><button class="btn sec sm" onclick="reqView(' + r.n + ')">📄</button>' + (r.estado === 'Rejeitado' ? ' <button class="btn sec sm" onclick="reqReturn(' + r.n + ')" title="' + LL('Reabre esta carta: volta para a assistente em «Cartas por assinar», com a mesma carta, código e referência — ela só envia a foto outra vez', 'Reopen this letter: goes back to the assistant under «Letters to be signed», same letter, code and reference — she only sends the photo again') + '">↩ ' + LL('Reabrir', 'Reopen') + '</button>' : '') + '</td></tr>').join('') + '</table></div>' : '');
   if (window.APQ) apSearch();
+}
+/* requests the assistants created (letter printed) but never sent with the signed photo — so they are not forgotten */
+function apDraftsHtml(d) {
+  const R = d.rows.filter(r => r.estado === 'Rascunho').sort((a, b) => String(a.em).localeCompare(String(b.em)));
+  if (!R.length) return '';
+  const age = r => Math.max(0, Math.floor((Date.now() - new Date(String(r.em).replace(' ', 'T')).getTime()) / 864e5));
+  return '<div class="card tw" style="margin-bottom:14px;border:2px solid #f0b429"><h3>✉ ' + R.length + ' ' + LL('pedido(s) criados mas ainda não enviados (sem carta assinada)', 'request(s) created but not sent yet (no signed letter)') +
+    ' <small class="muted">' + LL('— a assistente imprimiu a carta mas não enviou a foto assinada. Cobre-lhes ou anexe aqui.', '— the assistant printed the letter but never sent the signed photo. Chase it or attach it here.') + '</small></h3>' +
+    '<table><tr><th>Nº</th><th>' + t('type') + '</th><th>' + t('person') + '</th><th>' + t('ref') + '</th><th></th><th>' + t('subBy') + '</th><th>' + LL('Há', 'Waiting') + '</th><th></th></tr>' +
+    R.map(r => { const g = age(r); return '<tr><td>' + r.n + '</td><td>' + rtTag(r.tipo) + '</td><td><b class="click" onclick="openPerson(' + r.id + ')">' + esc(r.nome) + '</b></td><td style="white-space:nowrap;font-family:monospace">' + esc((r.dados || {}).ref || '') + '</td><td>' + reqSummary(r) + '</td><td>' + esc(r.por) + ' <span class="muted">' + esc(r.em) + '</span></td>' +
+      '<td><span class="st ' + (g >= 7 ? 's-bad' : g >= 2 ? 's-late' : 's-chk') + '">' + g + ' ' + LL('dia(s)', 'day(s)') + '</span></td><td><button class="btn sec sm" onclick="reqView(' + r.n + ')">' + LL('Ver / anexar', 'View / attach') + '</button></td></tr>'; }).join('') + '</table></div>';
 }
 /* ===== v85 search in Approvals: reference, name, Nº, letter code — across every status (draft, cancelled, approved…) ===== */
 function apNorm(x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
