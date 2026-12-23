@@ -4387,8 +4387,15 @@ async function reqView(n) {
     document.getElementById('rv_f').innerHTML = '<div style="padding:12px;text-align:center">' + (f.mime.indexOf('image') === 0 ? '<img src="' + src + '" style="max-width:100%;height:auto;border:1px solid var(--line);border-radius:6px">' : '<iframe src="' + src + '" style="width:100%;height:72vh;border:0"></iframe>') + '<div style="margin-top:6px"><a class="btn sec sm" href="' + f.url + '" target="_blank" rel="noopener">' + t('openDrive') + '</a></div></div>';
   } catch (e) {
     document.getElementById('rv_f').innerHTML = '<p class="muted" style="padding:14px">' + LL('Sem foto da carta assinada', 'No photo of the signed letter') + (r.estado === 'Rascunho' ? LL(' — ainda não enviada pela assistente.', ' — not sent by the assistant yet.') : r.estado === 'Anulado' ? LL(' — foi anulada antes de enviar a foto.', ' — cancelled before the photo was sent.') : '.') + '</p>';
+    if (r.estado === 'Rascunho' && window.ROLE !== 'assistant') document.getElementById('rv_f').innerHTML += '<div style="padding:0 14px 14px"><label class="btn sm" style="cursor:pointer">📎 ' + LL('Anexar a carta assinada', 'Attach the signed letter') + '<input type="file" accept="image/*,application/pdf" style="display:none" onchange="ownAttach(' + n + ',this)"></label> <span class="muted">' + LL('a foto ou PDF da carta assinada — o pedido passa a Pendente para aprovar', 'photo or PDF of the signed letter — the request becomes Pending for approval') + '</span></div>';
     if (c) rvShow('l');
   }
+}
+/* owner: attach the signed letter of a draft request himself (e.g. the assistant gave him the paper) */
+async function ownAttach(n, input) {
+  if (!(input.files || [])[0]) return;
+  try { const f = await readDoc(input); await call('ownAttach', { n: n, file: f }); toast(t('sent') + ' · Nº ' + n); invalidate(); closeModal(); render(); }
+  catch (e) { input.value = ''; toast(t('error') + ': ' + (e.message || e)); }
 }
 function rvShow(k) { ['f', 'l'].forEach(z => { const el = document.getElementById('rv_' + z), b = document.getElementById('rvb_' + z); if (el) el.style.display = z === k ? '' : 'none'; if (b) b.className = 'btn sm' + (z === k ? '' : ' sec'); }); }
 async function viewDoc(n) {
