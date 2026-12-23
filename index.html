@@ -4498,10 +4498,59 @@ async function payReopen() {
   const d = window._pay; if (!confirm(t('pReopenQ'))) return;
   try { await call('payReopen', { periodo: d.periodo }); invalidate(); toast(t('saved')); render(); } catch (e) { toast(t('error') + ': ' + e); }
 }
+/* v107: payroll Excel built in the browser (ExcelJS) — one sheet per company, with the company logo, plus a summary sheet */
+async function excelJs() { if (window.ExcelJS) return window.ExcelJS; await new Promise((ok, ko) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js'; sc.onload = ok; sc.onerror = () => ko(LL('Não consegui carregar o gerador de Excel — verifique a internet', 'Could not load the Excel builder — check the internet')); document.head.appendChild(sc); }); return window.ExcelJS; }
+const imgSize = src => new Promise(ok => { const i = new Image(); i.onload = () => ok([i.naturalWidth, i.naturalHeight]); i.onerror = () => ok([150, 100]); i.src = src; });
 async function payExport() {
   const b = document.getElementById('pxb'); b.disabled = true; b.textContent = t('exporting');
-  try { const x = await call('payExport', { periodo: window._pay.periodo, ent: PAYE }); b.disabled = false; b.textContent = t('exportS'); toast(t('fileReady')); window.open(x.url, '_blank'); }
-  catch (e) { toast(t('error') + ': ' + e); b.disabled = false; b.textContent = t('exportS'); }
+  try {
+    const X = await excelJs(), d = window._pay, emp = d.empresas || {};
+    const rows = d.rows.filter(r => PAYE === 'all' || (r.ent || '—') === PAYE);
+    const fd = s => s ? s.slice(8) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : '';
+    const sub = 'Folha de salário · ' + fd(d.from) + ' a ' + fd(d.to) + (d.closed ? '' : ' · RASCUNHO');
+    const H2 = ['Nº', 'ID', 'Nome', 'Ef.', 'Setor', 'Salário base', 'H.E', 'Valor das H.Extras', 'Outras rem.', 'Salário bruto', 'Dias de faltas', 'Valor das faltas', 'Minutos atrasos', 'Valor atrasos', 'Outros', 'INSS ' + ((d.cfg || {}).a || 3) + '%', 'Saldo anterior', 'Dívida contraída', 'Pagamento dívida mensal', 'Saldo actual da dívida', 'Total de descontos', 'Salário líquido'];
+    const W = H2.length, NAVY = 'FF1F3864', thin = { style: 'thin', color: { argb: 'FFBBBBBB' } }, box = { top: thin, left: thin, bottom: thin, right: thin };
+    const wb = new X.Workbook(); wb.creator = 'Madigroup HR'; wb.created = new Date();
+    const rs = wb.addWorksheet('Resumo'), sum = [];
+    const ents = [...new Set(rows.map(r => r.ent || '—'))].sort();
+    for (const ent of ents) {
+      const list = rows.filter(r => (r.ent || '—') === ent).sort((a, c) => String(a.nome).localeCompare(String(c.nome)));
+      const e = emp[ent] || { nome: ent }, ws = wb.addWorksheet(String(ent).replace(/[\[\]\*\?\/\\:]/g, ' ').slice(0, 31), { views: [{ state: 'frozen', xSplit: 3, ySplit: 6 }] });
+      ws.getRow(1).height = 26; ws.getRow(2).height = 20; ws.getRow(3).height = 20;
+      const lg = coCode(ent) && LOGO[coCode(ent)];
+      if (lg) { const [w, h] = await imgSize(lg), H = 62, id = wb.addImage({ base64: lg, extension: 'png' }); ws.addImage(id, { tl: { col: 0.15, row: 0.15 }, ext: { width: Math.round(w * H / h), height: H } }); }
+      const c0 = lg ? 4 : 1;
+      ws.getCell(1, c0).value = e.nome; ws.getCell(1, c0).font = { bold: true, size: 14, color: { argb: NAVY } };
+      ws.getCell(2, c0).value = sub + (e.nuit ? ' · NUIT ' + e.nuit : ''); ws.getCell(2, c0).font = { color: { argb: 'FF555555' } };
+      if (e.morada) { ws.getCell(3, c0).value = e.morada; ws.getCell(3, c0).font = { color: { argb: 'FF777777' }, size: 9 }; }
+      const g = Array(W).fill(''); g[5] = 'Retribuições'; g[10] = 'Descontos'; g[16] = 'Dívida';
+      ws.getRow(5).values = g; ws.getRow(6).values = H2;
+      ws.mergeCells(5, 6, 5, 10); ws.mergeCells(5, 11, 5, 16); ws.mergeCells(5, 17, 5, 20);
+      [5, 6].forEach(rn => { const r = ws.getRow(rn); r.height = rn === 6 ? 42 : 18; for (let c = 1; c <= W; c++) { const x = r.getCell(c); x.font = { bold: true, color: { argb: 'FFFFFFFF' } }; x.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } }; x.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; x.border = box; } });
+      const data = list.map((r, i) => { const oth = (r.outras || 0) + (r.bonus || 0) + (r.subs || 0) + (r.vFP || 0);
+        return [i + 1, r.id, r.nome, r.ef, String(r.func || '').split(' — ')[0], r.base, r.heH || 0, r.vHE, oth, r.bruto, r.faltas || 0, r.vFaltas, r.lateMin || 0, r.vAtraso, r.outros, r.inss, r.saldoAnt, r.contraida, r.loans, r.saldoAtual, r.descontos, r.liquido]; });
+      data.forEach((v, i) => { const r = ws.getRow(7 + i); r.values = v; for (let c = 1; c <= W; c++) { const x = r.getCell(c); x.border = box; if (c >= 6) x.numFmt = [7, 11, 13].includes(c) ? '0.##' : '#,##0.00'; if (c === 4) x.numFmt = '0.##'; } r.getCell(W).font = { bold: true }; });
+      const tr = 7 + data.length, tot = ['', '', 'Total (' + list.length + ')', '', ''];
+      for (let c = 5; c < W; c++) tot.push(Math.round(data.reduce((a, x) => a + (Number(x[c]) || 0), 0) * 100) / 100);
+      const T = ws.getRow(tr); T.values = tot;
+      for (let c = 1; c <= W; c++) { const x = T.getCell(c); x.font = { bold: true }; x.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE8F0FE' } }; x.border = box; if (c >= 6) x.numFmt = [7, 11, 13].includes(c) ? '0.##' : '#,##0.00'; }
+      ws.columns.forEach((col, i) => { col.width = i === 0 ? 5 : i === 1 ? 6 : i === 2 ? 30 : i === 3 ? 6 : i === 4 ? 8 : 13; });
+      ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 } };
+      ws.pageSetup.printTitlesRow = '5:6';
+      sum.push([ent, e.nome, list.length, tot[9], tot[15], tot[18], tot[20], tot[21]]);
+    }
+    rs.getCell(1, 1).value = sub; rs.getCell(1, 1).font = { bold: true, size: 14, color: { argb: NAVY } };
+    const SH = ['Entidade', 'Empresa', 'Pessoas', 'Salário bruto', 'INSS', 'Pagamento dívida', 'Total de descontos', 'Salário líquido'];
+    rs.getRow(3).values = SH; for (let c = 1; c <= SH.length; c++) { const x = rs.getRow(3).getCell(c); x.font = { bold: true, color: { argb: 'FFFFFFFF' } }; x.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } }; x.border = box; }
+    const TT = ['Total', '', 0, 0, 0, 0, 0, 0]; sum.forEach(s => { for (let c = 2; c < 8; c++) TT[c] = Math.round((TT[c] + s[c]) * 100) / 100; });
+    sum.concat([TT]).forEach((v, i) => { const r = rs.getRow(4 + i); r.values = v; for (let c = 1; c <= 8; c++) { const x = r.getCell(c); x.border = box; if (c >= 4) x.numFmt = '#,##0.00'; if (i === sum.length) { x.font = { bold: true }; x.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE8F0FE' } }; } } });
+    rs.columns = [{ width: 18 }, { width: 46 }, { width: 9 }, { width: 15 }, { width: 13 }, { width: 16 }, { width: 18 }, { width: 16 }]; rs.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
+    const buf = await wb.xlsx.writeBuffer(), a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    a.download = 'Salários ' + d.periodo + (PAYE !== 'all' ? ' — ' + PAYE : '') + '.xlsx'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+    toast(t('fileReady'));
+  } catch (e) { toast(t('error') + ': ' + e); }
+  b.disabled = false; b.textContent = t('exportS');
 }
 
 /* ---------- Payroll: Excel layout, INSS edit, company details, receipts (6 per A4) ---------- */
