@@ -4600,10 +4600,10 @@ async function payExcel(X, d, ent0) {
     let D = SI(e, 'Promotora'), E = '0', Fm = 'B' + x + '-C' + x + '-D' + x + '+E' + x, obs = '';
     if (isSede(e)) { E = SI(gmEnt, 'Promotora') + '-' + SI(e, '→ ' + gmEnt); Fm = 'B' + x + '-C' + x + '+E' + x; obs = 'Promotoras próprias pagas aqui (só informação) · + promotoras da Galerie Madi · − Carlos Henriques (pago pela Galerie Madi)'; }
     else if (isGM(e)) { E = SI(sedeEnt, '→ ' + e); obs = 'Promotoras pagas pela CPCM (Sede) · + Carlos Henriques (registado na CPCM)'; }
-    else if (isKN(e)) { Fm = 'D' + x; obs = 'Só as promotoras Shoprite; o resto é pago em Nampula'; }
-    else if (isKB(e)) { Fm = '0'; obs = 'Nada é pago daqui'; }
+    else if (isKN(e)) { Fm = 'D' + x; obs = { formula: 'B' + x + '-D' + x, fmt: '"Pago pela caixa de Nampula: "#,##0.00' }; }
+    else if (isKB(e)) { Fm = '0'; obs = { formula: 'B' + x + '-C' + x, fmt: '"Pago pela caixa da Beira: "#,##0.00' }; }
     else if (isKS(e)) { D = SI(e, 'Promotora') + '+' + SI(e, 'Banco'); obs = 'Zaina Cadre — paga por banco'; }
-    r.getCell(4).value = { formula: D }; r.getCell(5).value = { formula: E }; r.getCell(6).value = { formula: Fm }; r.getCell(7).value = obs;
+    r.getCell(4).value = { formula: D }; r.getCell(5).value = { formula: E }; r.getCell(6).value = { formula: Fm }; if (obs && obs.formula) { r.getCell(7).value = { formula: obs.formula }; r.getCell(7).numFmt = obs.fmt; } else r.getCell(7).value = obs;
     r.getCell(6).font = { bold: true }; r.getCell(7).alignment = { wrapText: true, vertical: 'top' }; r.getCell(7).font = { size: 9, color: { argb: 'FF555555' } };
   });
   const tx = 4 + sums.length, TR = rs.getRow(tx);
@@ -4615,7 +4615,7 @@ async function payExcel(X, d, ent0) {
     rs.getCell(L(0) + r0).value = title; rs.mergeCells(L(0) + r0 + ':' + L(2) + r0); head(rs.getCell(L(0) + r0));
     rs.getCell(L(0) + (r0 + 1)).value = 'Nota / moeda'; rs.getCell(L(1) + (r0 + 1)).value = 'Quantidade'; rs.getCell(L(2) + (r0 + 1)).value = 'Valor';
     [0, 1, 2].forEach(k => head(rs.getCell(L(k) + (r0 + 1)), 10));
-    NOTES.forEach((v, i) => { const y = r0 + 2 + i; rs.getCell(L(0) + y).value = v; rs.getCell(L(0) + y).numFmt = '#,##0.##'; rs.getCell(L(1) + y).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF8D6' } }; rs.getCell(L(2) + y).value = { formula: L(0) + y + '*' + L(1) + y }; rs.getCell(L(2) + y).numFmt = MONEY; [0, 1, 2].forEach(k => rs.getCell(L(k) + y).border = box); });
+    NOTES.forEach((v, i) => { const y = r0 + 2 + i; rs.getCell(L(0) + y).value = v; rs.getCell(L(0) + y).numFmt = 'General'; rs.getCell(L(1) + y).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF8D6' } }; rs.getCell(L(2) + y).value = { formula: L(0) + y + '*' + L(1) + y }; rs.getCell(L(2) + y).numFmt = MONEY; [0, 1, 2].forEach(k => rs.getCell(L(k) + y).border = box); });
     const ye = r0 + 2 + NOTES.length;
     rs.getCell(L(0) + ye).value = 'Total do dinheiro'; rs.getCell(L(2) + ye).value = { formula: 'SUM(' + L(2) + (r0 + 2) + ':' + L(2) + (ye - 1) + ')' };
     rs.getCell(L(0) + (ye + 1)).value = 'Total da folha'; rs.getCell(L(2) + (ye + 1)).value = { formula: excelF };
