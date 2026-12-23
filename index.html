@@ -4602,8 +4602,17 @@ async function payExcel(X, d, ent0) {
     if (list.length) ws.autoFilter = { from: { row: 6, column: 1 }, to: { row: last, column: W } };
     ws.columns.forEach((col, i) => { col.width = i === 0 ? 4 : i === 1 ? 5 : i === 2 ? 26 : i === 3 ? 5 : i === 4 ? 8 : [6, 10, 12].includes(i) ? 8 : i === W - 1 ? 15 : 12.5; });
     for (let y = first; y <= tr; y++) ws.getRow(y).height = 18;
+    /* place, date (payroll closing date, or today while it is open) and the manager's signature line, under the table on every company sheet */
+    const dtS = String((d.closedMap || {})[d.periodo] || '').slice(0, 10) || (n0 => n0.getFullYear() + '-' + String(n0.getMonth() + 1).padStart(2, '0') + '-' + String(n0.getDate()).padStart(2, '0'))(new Date());
+    const MES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+    const sr = tr + 2, sg = (r0, v, st) => { ws.mergeCells(r0, 14, r0, 21); const c = ws.getCell(r0, 14); c.value = v; c.alignment = { horizontal: 'center', vertical: 'middle' }; Object.assign(c, st || {}); ws.getRow(r0).height = 18; };
+    sg(sr, 'Maputo, aos ' + Number(dtS.slice(8, 10)) + ' de ' + MES[Number(dtS.slice(5, 7)) - 1] + ' de ' + dtS.slice(0, 4), { font: { size: 11 } });
+    ws.getRow(sr + 3).height = 30;
+    for (let c = 16; c <= 19; c++) ws.getCell(sr + 4, c).border = { top: { style: 'thin', color: { argb: 'FF000000' } } };
+    sg(sr + 5, 'Moussa Assi', { font: { bold: true, size: 11 } });
+    sg(sr + 6, 'Gerente Administrativo e Financeiro', { font: { size: 10, color: { argb: 'FF555555' } } });
     /* print: A4 landscape, one page wide — hide the columns you do not need and the rest prints bigger */
-    ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, horizontalCentered: true, margins: { left: 0.2, right: 0.2, top: 0.3, bottom: 0.3, header: 0.1, footer: 0.1 }, printTitlesRow: '5:6' };
+    ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, horizontalCentered: true, verticalCentered: true, printArea: 'A1:' + ws.getColumn(W).letter + (tr + 8), margins: { left: 0.2, right: 0.2, top: 0.3, bottom: 0.3, header: 0.1, footer: 0.1 }, printTitlesRow: '5:6' };
     sums.push({ ent, nome: e.nome, sheet: "'" + name.replace(/'/g, "''") + "'", first, last: Math.max(last, first), tr });
   }
   /* Resumo: what is really paid in cash per company. Valor grande = total of the payroll sheet; Gerentes = on record only, never paid here;
