@@ -1548,8 +1548,8 @@ function assistFields(meta) {
     '<div class="act"><button class="btn sec" id="af_b" onclick="assistSubmit()">' + t('submit') + '</button></div></details></div>';
   let f = '';
   if (AF.tipo === 'Justificação') {
-    f = per + '<label>' + t('newStatus') + '<select id="af_st" onchange="const m=document.getElementById(\'af_min\');if(m&&!this.value&&m.value===\'\')m.value=0"><option value="">' + t('onlyMin') + '</option>' + stOpts(meta.justStatuses, 'Falta justificada') + '</select></label>' +
-      '<label>' + t('lateOv') + '<input type="number" min="0" id="af_min" value="0"></label>' + days + entField() + cmField() + '<label class="full">' + t('note') + '<input id="af_n"></label>';
+    f = per + '<label>' + t('newStatus') + '<select id="af_st" onchange="const m=document.getElementById(\'af_min\');if(m&&!this.value&&m.value===\'\')m.value=0"><option value="">' + t('onlyMin') + '</option>' + stOpts(meta.justStatuses, AF.late ? '' : 'Falta justificada') + '</select></label>' +
+      '<label>' + t('lateOv') + '<input type="number" min="0" id="af_min" value="0"></label>' + (AF.late ? '<div class="full muted">' + LL('Atraso / saída antecipada: deixe «só minutos» com 0 para justificar o dia todo (não desconta nada), ou escreva os minutos que ainda devem ser descontados.', 'Late / left early: keep «minutes only» at 0 to justify the whole day (nothing deducted), or type the minutes still to deduct.') + '</div>' : '') + days + entField() + cmField() + '<label class="full">' + t('note') + '<input id="af_n"></label>';
   } else if (AF.tipo === 'Licença') {
     f = per + '<label>' + t('type') + '<select id="af_lt" onchange="const nd=document.getElementById(\'af_nd\');if(nd)delete nd.dataset.man;ferShow(\'af\');formSync(\'af\')">' + stOpts(meta.leaveTypes, 'Férias') + '</select></label>' +
       '<label>' + t('mode') + '<select id="af_m" onchange="afMode()"><option value="r">' + t('modeRange') + '</option><option value="d">' + t('modeDays') + '</option></select></label>' +
@@ -4141,27 +4141,28 @@ async function renderFaltas(head, asst) {
   const q = FMQ.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   const depts = [...new Set(d.rows.map(r => r.dept).filter(Boolean))].sort();
   const rows = d.rows.filter(r => (!FMD || r.dept === FMD) && (!q || String(r.nome + ' ' + r.id + ' ' + r.ent).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').indexOf(q) >= 0));
-  const tF = rows.reduce((a, r) => a + r.faltas.length, 0), tV = rows.reduce((a, r) => a + r.verificar.length, 0), tJ = rows.reduce((a, r) => a + r.justif.length, 0);
+  const tF = rows.reduce((a, r) => a + r.faltas.length, 0), tV = rows.reduce((a, r) => a + r.verificar.length, 0), tJ = rows.reduce((a, r) => a + r.justif.length, 0), tA = rows.reduce((a, r) => a + (r.atrasos || []).length, 0);
   const chip = (x, cls, tip) => '<span class="st ' + cls + '" style="margin:1px 2px;white-space:nowrap" title="' + esc(tip || '') + '">' + wdS(x.d) + ' ' + dmS(x.d) + '</span>';
   const pTag = x => x.pedido ? ' <small class="muted">(' + LL('pedido Nº ', 'request Nº ') + x.pedido + ')</small>' : '';
   main.innerHTML = head +
     '<div class="bar"><b>' + LL('Faltas do mês por trabalhador', 'Monthly absences per worker') + '</b><select onchange="FMP=this.value;render()">' + d.periodos.map(p => '<option value="' + p + '"' + (p === d.pk ? ' selected' : '') + '>' + p + '</option>').join('') + '</select>' +
     '<span class="muted">' + fmtD(d.from) + ' → ' + fmtD(d.to) + (d.closed ? ' · ' + LL('mês fechado', 'month closed') : ' · ' + LL('mês aberto', 'open month')) + '</span><span class="sp"></span>' +
     '<button class="btn sec sm" onclick="window.print()">🖨 ' + LL('Imprimir', 'Print') + '</button></div>' +
-    '<div class="kpis"><div class="kpi bad">' + LL('Faltas por justificar', 'Unjustified absences') + '<b>' + tF + '</b></div><div class="kpi chk">' + LL('A verificar (uma picagem)', 'To check (one punch)') + '<b>' + tV + '</b></div><div class="kpi ok">' + LL('Já justificadas', 'Already justified') + '<b>' + tJ + '</b></div><div class="kpi inf">' + LL('Trabalhadores', 'Workers') + '<b>' + rows.length + '</b></div></div>' +
+    '<div class="kpis"><div class="kpi bad">' + LL('Faltas por justificar', 'Unjustified absences') + '<b>' + tF + '</b></div><div class="kpi chk">' + LL('A verificar (uma picagem)', 'To check (one punch)') + '<b>' + tV + '</b></div><div class="kpi chk">' + LL('Atrasos / saídas antecipadas', 'Late / left early') + '<b>' + tA + '</b></div><div class="kpi ok">' + LL('Já justificadas', 'Already justified') + '<b>' + tJ + '</b></div><div class="kpi inf">' + LL('Trabalhadores', 'Workers') + '<b>' + rows.length + '</b></div></div>' +
     '<div class="bar"><div class="chips"><span class="chip ' + (!FMD ? 'on' : '') + '" onclick="FMD=\'\';render()">' + LL('Todos', 'All') + '</span>' + depts.map(x => '<span class="chip ' + (FMD === x ? 'on' : '') + '" onclick="FMD=\'' + esc(x) + '\';render()">' + esc(x) + '</span>').join('') + '</div><span class="sp"></span>' +
     '<input type="search" id="fmq" placeholder="🔍 ' + LL('Procurar nome ou ID', 'Search name or ID') + '" value="' + esc(FMQ) + '" oninput="FMQ=this.value;clearTimeout(window._fmt);window._fmt=setTimeout(()=>{render().then(()=>{const e=document.getElementById(\'fmq\');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}})},350)"></div>' +
     '<div class="muted" style="margin:0 2px 8px">' + LL('Faltas do mês aberto só descontam do saldo de férias quando o mês fechar, se continuarem por justificar. Cor laranja = já há um pedido de justificação à espera.', 'Open-month absences only come off the leave balance when the month is closed, if still unjustified. Orange = a justification request is already waiting.') + '</div>' +
-    '<div class="card tw"><table><tr><th>ID</th><th>' + t('name') + '</th><th>' + LL('Departamento', 'Department') + '</th><th>' + LL('Empresa', 'Company') + '</th><th class="n">' + LL('Faltas', 'Absences') + '</th><th>' + LL('Datas das faltas', 'Absence dates') + '</th><th class="n">' + LL('A verificar', 'To check') + '</th><th>' + LL('Datas a verificar', 'Dates to check') + '</th><th>' + LL('Justificadas', 'Justified') + '</th>' + (canJ || ownJ ? '<th></th>' : '') + '</tr>' +
+    '<div class="card tw"><table><tr><th>ID</th><th>' + t('name') + '</th><th>' + LL('Departamento', 'Department') + '</th><th>' + LL('Empresa', 'Company') + '</th><th class="n">' + LL('Faltas', 'Absences') + '</th><th>' + LL('Datas das faltas', 'Absence dates') + '</th><th class="n">' + LL('A verificar', 'To check') + '</th><th>' + LL('Datas a verificar', 'Dates to check') + '</th><th>' + LL('Atrasos / saídas antecipadas', 'Late / left early') + (canJ ? ' <small class="muted">(' + LL('clique no dia para justificar', 'click the day to justify') + ')</small>' : '') + '</th><th>' + LL('Justificadas', 'Justified') + '</th>' + (canJ || ownJ ? '<th></th>' : '') + '</tr>' +
     rows.map(r => '<tr><td>' + r.id + '</td><td><b>' + esc(r.nome) + '</b></td><td>' + esc(r.dept) + '</td><td class="muted">' + esc(r.ent) + '</td>' +
       '<td class="n">' + (r.faltas.length ? '<b style="color:var(--bad)">' + r.faltas.length + '</b>' : '') + '</td>' +
       '<td style="white-space:normal;min-width:260px;max-width:480px">' + r.faltas.map(x => chip(x, x.pedido ? 's-chk' : 's-bad', x.pedido ? LL('pedido de justificação Nº ', 'justification request Nº ') + x.pedido + LL(' à espera', ' waiting') : LL('falta sem justificação', 'unjustified absence'))).join('') + '</td>' +
       '<td class="n">' + (r.verificar.length || '') + '</td>' +
       '<td style="white-space:normal;min-width:120px;max-width:320px">' + r.verificar.map(x => chip(x, 's-chk', LL('entrada ', 'in ') + (String(x.ent).slice(0, 5) || '—') + ' · ' + LL('saída ', 'out ') + (String(x.sai).slice(0, 5) || '—') + (x.pedido ? ' · ' + LL('pedido Nº ', 'request Nº ') + x.pedido : ''))).join('') + '</td>' +
+      '<td style="white-space:normal;min-width:160px;max-width:360px">' + (r.atrasos || []).map(x => aChip(r.id, x, canJ)).join('') + '</td>' +
       '<td style="white-space:normal;max-width:260px">' + r.justif.map(x => chip(x, 's-ok', x.st)).join('') + '</td>' +
       (canJ ? '<td>' + (r.faltas.some(x => !x.pedido) || r.verificar.some(x => !x.pedido) ? '<button class="btn sec sm" onclick=\'faltaJust(' + r.id + ',' + JSON.stringify(r.faltas.concat(r.verificar).filter(x => !x.pedido).map(x => x.d)) + ')\'>✍ ' + LL('Justificar', 'Justify') + '</button>' : '') + '</td>' : '') +
       (ownJ ? '<td>' + (oDays(r).length ? '<button class="btn sec sm" onclick="ownJust(' + r.id + ')" title="' + LL('sem foto — só até ao período de novembro', 'no photo — only up to the November period') + '">✍ ' + LL('Justificar', 'Justify') + '</button>' : '') + '</td>' : '') + '</tr>').join('') +
-    (rows.length ? '' : '<tr><td colspan="9" class="muted" style="padding:14px">' + LL('Sem faltas neste período', 'No absences in this period') + '</td></tr>') + '</table></div>';
+    (rows.length ? '' : '<tr><td colspan="10" class="muted" style="padding:14px">' + LL('Sem faltas neste período', 'No absences in this period') + '</td></tr>') + '</table></div>';
 }
 /* Owner: regularise the November 2026 backlog without a photo. From the December period (26/11 on) every justification comes from Yorna with its photo. */
 const JUST_SEM_FOTO_ATE = '2026-11-25';
@@ -4187,7 +4188,15 @@ async function ownJustSave(id) {
     invalidate(); closeModal(); toast(t('saved') + ' · ' + sel.length + ' ' + LL('dia(s)', 'day(s)')); render();
   } catch (e) { toast(t('error') + ': ' + (e.message || e)); b.disabled = false; }
 }
-function faltaJust(id, days) { AF = { tipo: 'Justificação', id: id, days: days.slice() }; AV = 'new'; render(); }
+function faltaJust(id, days, late) { AF = { tipo: 'Justificação', id: id, days: days.slice(), late: !!late }; AV = 'new'; render(); }
+/* late arrival / early leave chip: minutes on the chip; the assistant clicks it to send that day's justification (hospital, etc.) */
+function aChip(id, x, canJ) {
+  const m = (x.late ? x.late + '′ ' + LL('atraso', 'late') : '') + (x.late && x.early ? ' · ' : '') + (x.early ? x.early + '′ ' + LL('saída antecipada', 'left early') : '');
+  const tip = LL('entrada ', 'in ') + (String(x.ent).slice(0, 5) || '—') + ' · ' + LL('saída ', 'out ') + (String(x.sai).slice(0, 5) || '—') + ' · ' + m + (x.pedido ? ' · ' + LL('pedido Nº ', 'request Nº ') + x.pedido + LL(' à espera', ' waiting') : '');
+  const lbl = wdS(x.d) + ' ' + dmS(x.d) + ' <small>' + (x.late ? x.late + '′' : '') + (x.late && x.early ? '+' : '') + (x.early ? '↘' + x.early + '′' : '') + '</small>';
+  const click = canJ && !x.pedido ? ' onclick="faltaJust(' + id + ',[\'' + x.d + '\'],1)" style="margin:1px 2px;white-space:nowrap;cursor:pointer"' : ' style="margin:1px 2px;white-space:nowrap"';
+  return '<span class="st ' + (x.pedido ? 's-chk' : 's-late') + '"' + click + ' title="' + esc(tip) + '">' + lbl + '</span>';
+}
 
 /* delete (cancel) a letter: stays in the history as Anulado, its reference becomes free again */
 async function delLetter(action, n) {
