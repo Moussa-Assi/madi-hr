@@ -4552,13 +4552,13 @@ async function payExcel(X, d, ent0) {
   for (const ent of ents) {
     const list = rows.filter(r => (r.ent || '—') === ent).sort((a, c) => String(a.nome).localeCompare(String(c.nome)));
     const e = emp[ent] || { nome: ent }, name = String(ent).replace(/[\[\]\*\?\/\\:]/g, ' ').slice(0, 31), ws = wb.addWorksheet(name);
-    ws.getRow(1).height = 26; ws.getRow(2).height = 18; ws.getRow(3).height = 18;
+    /* title block centred over the table: logo on top, then company name, period and address (merged across the whole width) */
     const lg = coCode(ent) && LOGO[coCode(ent)];
-    if (lg) { const [w, h] = await imgSize(lg), HH = 62, id = wb.addImage({ base64: lg, extension: 'png' }); ws.addImage(id, { tl: { col: 0.15, row: 0.15 }, ext: { width: Math.round(w * HH / h), height: HH } }); }
-    const c0 = lg ? 4 : 1;
-    ws.getCell(1, c0).value = e.nome; ws.getCell(1, c0).font = { bold: true, size: 14, color: { argb: NAVY } };
-    ws.getCell(2, c0).value = sub + (e.nuit ? ' · NUIT ' + e.nuit : ''); ws.getCell(2, c0).font = { color: { argb: 'FF555555' } };
-    if (e.morada) { ws.getCell(3, c0).value = e.morada; ws.getCell(3, c0).font = { color: { argb: 'FF777777' }, size: 9 }; }
+    ws.getRow(1).height = lg ? 50 : 6; ws.getRow(2).height = 22; ws.getRow(3).height = 16; ws.getRow(4).height = 14;
+    const ttl = (r0, v, font) => { ws.mergeCells(r0, 1, r0, W); const c = ws.getCell(r0, 1); c.value = v; c.font = font; c.alignment = { horizontal: 'center', vertical: 'middle' }; };
+    ttl(2, e.nome, { bold: true, size: 14, color: { argb: NAVY } });
+    ttl(3, sub + (e.nuit ? ' · NUIT ' + e.nuit : ''), { color: { argb: 'FF555555' } });
+    ttl(4, e.morada || '', { color: { argb: 'FF777777' }, size: 9 });
     const g = Array(W).fill(''); g[5] = 'Retribuições'; g[10] = 'Descontos'; g[15] = 'Dívida';
     ws.getRow(5).values = g; ws.getRow(6).values = H2;
     ws.mergeCells(5, 6, 5, 10); ws.mergeCells(5, 11, 5, 15); ws.mergeCells(5, 16, 5, 19);
@@ -4600,19 +4600,27 @@ async function payExcel(X, d, ent0) {
     for (let c = 6; c <= 21; c++) { const L = ws.getColumn(c).letter; T.getCell(c).value = list.length ? { formula: 'SUBTOTAL(9,' + L + first + ':' + L + last + ')' } : 0; }
     for (let c = 1; c <= W; c++) { const cell = T.getCell(c); totStyle(cell); if (c >= 6 && c <= 21) cell.numFmt = [7, 11, 13].includes(c) ? 'General' : MONEY; }
     if (list.length) ws.autoFilter = { from: { row: 6, column: 1 }, to: { row: last, column: W } };
-    ws.columns.forEach((col, i) => { col.width = i === 0 ? 4 : i === 1 ? 5 : i === 2 ? 26 : i === 3 ? 5 : i === 4 ? 8 : [6, 10, 12].includes(i) ? 8 : i === W - 1 ? 15 : 12.5; });
+    ws.columns.forEach((col, i) => { col.width = i === 0 ? 4 : i === 1 ? 6 : i === 2 ? 26 : i === 3 ? 5 : i === 4 ? 8 : [6, 10, 12].includes(i) ? 8 : i === W - 1 ? 15 : 12.5; });
+    /* hidden by default (still in the file, unhide if needed): Nº, Setor, Categoria */
+    [1, 5, W].forEach(c => { ws.getColumn(c).hidden = true; });
+    if (lg) {   /* logo in the middle of the visible width */
+      const [w, h] = await imgSize(lg), HH = 60, LW = Math.round(w * HH / h), px = c => ws.getColumn(c).hidden ? 0 : Math.round((ws.getColumn(c).width || 9) * 7 + 5);
+      let tot = 0; for (let c = 1; c <= W; c++) tot += px(c);
+      let x = Math.max(0, tot / 2 - LW / 2), col = 1; while (col < W && x >= px(col)) { x -= px(col); col++; }
+      ws.addImage(wb.addImage({ base64: lg, extension: 'png' }), { tl: { col: col - 1 + (px(col) ? x / px(col) : 0), row: 0.08 }, ext: { width: LW, height: HH } });
+    }
     for (let y = first; y <= tr; y++) ws.getRow(y).height = 18;
     /* place, date (payroll closing date, or today while it is open) and the manager's signature line, under the table on every company sheet */
     const dtS = String((d.closedMap || {})[d.periodo] || '').slice(0, 10) || (n0 => n0.getFullYear() + '-' + String(n0.getMonth() + 1).padStart(2, '0') + '-' + String(n0.getDate()).padStart(2, '0'))(new Date());
     const MES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
-    const sr = tr + 2, sg = (r0, v, st) => { ws.mergeCells(r0, 14, r0, 21); const c = ws.getCell(r0, 14); c.value = v; c.alignment = { horizontal: 'center', vertical: 'middle' }; Object.assign(c, st || {}); ws.getRow(r0).height = 18; };
+    const sr = tr + 3, sg = (r0, v, st) => { ws.mergeCells(r0, 14, r0, 21); const c = ws.getCell(r0, 14); c.value = v; c.alignment = { horizontal: 'center', vertical: 'middle' }; Object.assign(c, st || {}); ws.getRow(r0).height = 18; };
     sg(sr, 'Maputo, aos ' + Number(dtS.slice(8, 10)) + ' de ' + MES[Number(dtS.slice(5, 7)) - 1] + ' de ' + dtS.slice(0, 4), { font: { size: 11 } });
     ws.getRow(sr + 3).height = 30;
     for (let c = 16; c <= 19; c++) ws.getCell(sr + 4, c).border = { top: { style: 'thin', color: { argb: 'FF000000' } } };
     sg(sr + 5, 'Moussa Assi', { font: { bold: true, size: 11 } });
     sg(sr + 6, 'Gerente Administrativo e Financeiro', { font: { size: 10, color: { argb: 'FF555555' } } });
     /* print: A4 landscape, one page wide — hide the columns you do not need and the rest prints bigger */
-    ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, horizontalCentered: true, verticalCentered: true, printArea: 'A1:' + ws.getColumn(W).letter + (tr + 8), margins: { left: 0.2, right: 0.2, top: 0.3, bottom: 0.3, header: 0.1, footer: 0.1 }, printTitlesRow: '5:6' };
+    ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: list.length <= 45 ? 1 : 0, paperSize: 9, horizontalCentered: true, printArea: 'A1:' + ws.getColumn(W).letter + (tr + 9), margins: { left: 0.2, right: 0.2, top: 0.3, bottom: 0.3, header: 0.1, footer: 0.1 }, printTitlesRow: '5:6' };
     sums.push({ ent, nome: e.nome, sheet: "'" + name.replace(/'/g, "''") + "'", first, last: Math.max(last, first), tr });
   }
   /* Resumo: what is really paid in cash per company. Valor grande = total of the payroll sheet; Gerentes = on record only, never paid here;
