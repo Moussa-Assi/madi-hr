@@ -4575,7 +4575,7 @@ async function payExcel(X, d, ent0) {
     });
     const last = first + list.length - 1, tr = last + 1, T = ws.getRow(tr);
     T.getCell(3).value = 'Total (' + list.length + ')';
-    for (let c = 6; c <= 21; c++) { const L = ws.getColumn(c).letter; T.getCell(c).value = list.length ? { formula: 'SUM(' + L + first + ':' + L + last + ')' } : 0; }
+    for (let c = 6; c <= 21; c++) { const L = ws.getColumn(c).letter; T.getCell(c).value = list.length ? { formula: 'SUBTOTAL(9,' + L + first + ':' + L + last + ')' } : 0; }
     for (let c = 1; c <= W; c++) { const cell = T.getCell(c); cell.font = { bold: true }; cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE8F0FE' } }; cell.border = box; if (c >= 6 && c <= 21) cell.numFmt = [7, 11, 13].includes(c) ? '0.##' : MONEY; }
     if (list.length) ws.autoFilter = { from: { row: 6, column: 1 }, to: { row: last, column: W } };
     ws.columns.forEach((col, i) => { col.width = i === 0 ? 5 : i === 1 ? 6 : i === 2 ? 30 : i === 3 ? 6 : i === 4 ? 9 : i === W - 1 ? 11 : 13; });
@@ -4595,7 +4595,7 @@ async function payExcel(X, d, ent0) {
   sums.forEach((s, i) => {
     const x = 4 + i, r = rs.getRow(x), e = s.ent;
     r.getCell(1).value = e;
-    r.getCell(2).value = { formula: s.sheet + '!U' + s.tr };
+    r.getCell(2).value = { formula: 'SUM(' + s.sheet + '!U' + s.first + ':U' + s.last + ')' };
     r.getCell(3).value = { formula: SI(e, 'Gerente') };
     let D = SI(e, 'Promotora'), E = '0', Fm = 'B' + x + '-C' + x + '-D' + x + '+E' + x, obs = '';
     if (isSede(e)) { E = SI(gmEnt, 'Promotora') + '-' + SI(e, '→ ' + gmEnt); Fm = 'B' + x + '-C' + x + '+E' + x; obs = 'Promotoras próprias pagas aqui (só informação) · + promotoras da Galerie Madi · − Carlos Henriques (pago pela Galerie Madi)'; }
