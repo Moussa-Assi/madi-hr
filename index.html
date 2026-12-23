@@ -4261,6 +4261,11 @@ function renderApprovals(d) {
       done.map(r => '<tr><td>' + r.n + '</td><td>' + rtTag(r.tipo) + '</td><td style="white-space:nowrap;font-family:monospace">' + esc((r.dados || {}).ref || '') + '</td><td>' + esc(r.nome) + '</td><td>' + reqSummary(r) + '</td><td>' + stwTag(r.estado) + '</td><td>' + esc(r.por) + '</td><td class="muted">' + esc(r.decNota) + '</td><td style="white-space:nowrap"><button class="btn sec sm" onclick="reqView(' + r.n + ')">📄</button>' + (r.estado === 'Rejeitado' ? ' <button class="btn sec sm" onclick="reqReturn(' + r.n + ')" title="' + LL('Reabre esta carta: volta para a assistente em «Cartas por assinar», com a mesma carta, código e referência — ela só envia a foto outra vez', 'Reopen this letter: goes back to the assistant under «Letters to be signed», same letter, code and reference — she only sends the photo again') + '">↩ ' + LL('Reabrir', 'Reopen') + '</button>' : '') + '</td></tr>').join('') + '</table></div>' : '');
   if (window.APQ) apSearch();
 }
+async function ownCancel(n) {
+  const m = prompt(LL('Anular o pedido Nº ' + n + '? (não foi enviado — fica no histórico como Anulado e a referência fica livre)\nMotivo:', 'Cancel request Nº ' + n + '? (never sent — stays in the history as Cancelled and its reference becomes free)\nReason:'), '');
+  if (m === null) return;
+  try { await call('ownCancel', { n: n, motivo: m }); invalidate(); toast(LL('Anulado', 'Cancelled') + ' · Nº ' + n); render(); } catch (e) { toast(t('error') + ': ' + (e.message || e)); }
+}
 /* requests the assistants created (letter printed) but never sent with the signed photo — so they are not forgotten */
 function apDraftsHtml(d) {
   const R = d.rows.filter(r => r.estado === 'Rascunho').sort((a, b) => String(a.em).localeCompare(String(b.em)));
@@ -4270,7 +4275,7 @@ function apDraftsHtml(d) {
     ' <small class="muted">' + LL('— a assistente imprimiu a carta mas não enviou a foto assinada. Cobre-lhes ou anexe aqui.', '— the assistant printed the letter but never sent the signed photo. Chase it or attach it here.') + '</small></h3>' +
     '<table><tr><th>Nº</th><th>' + t('type') + '</th><th>' + t('person') + '</th><th>' + t('ref') + '</th><th></th><th>' + t('subBy') + '</th><th>' + LL('Há', 'Waiting') + '</th><th></th></tr>' +
     R.map(r => { const g = age(r); return '<tr><td>' + r.n + '</td><td>' + rtTag(r.tipo) + '</td><td><b class="click" onclick="openPerson(' + r.id + ')">' + esc(r.nome) + '</b></td><td style="white-space:nowrap;font-family:monospace">' + esc((r.dados || {}).ref || '') + '</td><td>' + reqSummary(r) + '</td><td>' + esc(r.por) + ' <span class="muted">' + esc(r.em) + '</span></td>' +
-      '<td><span class="st ' + (g >= 7 ? 's-bad' : g >= 2 ? 's-late' : 's-chk') + '">' + g + ' ' + LL('dia(s)', 'day(s)') + '</span></td><td><button class="btn sec sm" onclick="reqView(' + r.n + ')">' + LL('Ver / anexar', 'View / attach') + '</button></td></tr>'; }).join('') + '</table></div>';
+      '<td><span class="st ' + (g >= 7 ? 's-bad' : g >= 2 ? 's-late' : 's-chk') + '">' + g + ' ' + LL('dia(s)', 'day(s)') + '</span></td><td><button class="btn sec sm" onclick="reqView(' + r.n + ')">' + LL('Ver / anexar', 'View / attach') + '</button> <button class="btn sec sm" style="color:var(--bad)" onclick="ownCancel(' + r.n + ')">✕ ' + LL('Anular', 'Cancel') + '</button></td></tr>'; }).join('') + '</table></div>';
 }
 /* ===== v85 search in Approvals: reference, name, Nº, letter code — across every status (draft, cancelled, approved…) ===== */
 function apNorm(x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
