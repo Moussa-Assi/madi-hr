@@ -383,11 +383,12 @@ function call(action, p) {
       return fetch(window.V2.url + '?a=' + encodeURIComponent(action), { method: 'POST', signal: ac.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: window.V2.token, action: action, p: P }) })
         .then(r => { clearTimeout(tm); if (!r.ok && r.status !== 400 && r.status !== 401 && r.status !== 403) { const e = new Error('busy'); e.busy = true; throw e; } return r.json(); }, () => { clearTimeout(tm); throw new Error('net'); }); });
     const EXP = /Sess(ão|ion) expir/i;
+    INFL++;
     const pr = once().catch(e => rd ? new Promise(ok => setTimeout(ok, 900)).then(once) : Promise.reject(e))
       .then(d => (d && d.error && EXP.test(String(d.error)) && TOK) ? renewTok().then(ok => ok ? once() : d) : d)
       .catch(e => { throw (e && e.busy ? (LANG === 'pt' ? 'O servidor está ocupado — tente de novo daqui a uns segundos' : 'The server is busy — try again in a few seconds') : (LANG === 'pt' ? 'Sem ligação — tente de novo' : 'No connection — try again')); })
       .then(d => { if (d && d.error) throw d.error; if (d && d.code && d.message && !d.rows && rd) throw (LANG === 'pt' ? 'O servidor está ocupado — tente de novo' : 'The server is busy — try again'); return d; })
-      .finally(() => { if (fk) delete CALL_FLY[fk]; });
+      .finally(() => { if (fk) delete CALL_FLY[fk]; INFL--; unstick(); });
     if (fk) CALL_FLY[fk] = pr; return pr; }
   return new Promise((res, rej) => google.script.run
     .withSuccessHandler(s => { const d = JSON.parse(s); d && d.error ? rej(d.error) : res(d); })
@@ -456,6 +457,16 @@ function showErr(e) { document.getElementById('main').innerHTML = '<div class="e
 let PEOPLE_STALE = false;
 function invalidate() { CACHE = { meta: CACHE.meta }; if (window.ROLE !== 'assistant') PEOPLE_STALE = true; }
 
+/* never stay stuck on «A carregar…»: when every request has come back and the screen still only shows the loading line
+   (an older screen's request finished after you changed tab), draw the current tab again from the data already loaded */
+var INFL = 0, UNSTUCK = 0;
+function unstick() {
+  clearTimeout(UNSTUCK);
+  UNSTUCK = setTimeout(() => {
+    const m = document.getElementById('main'), only = m && m.children.length === 1 && m.firstElementChild.classList.contains('load');
+    if (INFL === 0 && only) render();
+  }, 250);
+}
 async function need(key, p) {
   const ck = key + (p ? JSON.stringify(p) : '');
   if (CACHE[ck]) return CACHE[ck];
