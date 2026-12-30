@@ -1631,7 +1631,7 @@ function assistLogout() { window._amods = []; VIEW = 'req'; window.ASSIST = null
 function assistFields(meta) {
   if (AF.tipo === 'Horas extra') return otFields(meta);
   const per = '<label>' + t('person') + ' *' + personSelect('af_p', AF.id) + '</label>';
-  const days = '<div class="full" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input type="date" id="af_day" onblur="afAdd()"><button class="btn sec sm" onclick="afAdd()">' + t('addDay') + '</button><span class="muted" style="margin-left:8px">' + LL('ou período: de', 'or range: from') + '</span><input type="date" id="af_r1"><span class="muted">' + LL('até', 'to') + '</span><input type="date" id="af_r2"><button class="btn sec sm" onclick="afRange()">' + LL('+ período', '+ range') + '</button><span id="af_days"></span></div>';
+  const days = '<div class="full" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input type="date" id="af_day" onblur="afAdd()"><button class="btn sec sm" onclick="afAdd()">' + t('addDay') + '</button><span class="muted" style="margin-left:8px">' + LL('ou período: de', 'or range: from') + '</span><input type="date" id="af_r1" oninput="afRangeN()" onchange="afRangeN()"><span class="muted">' + LL('até', 'to') + '</span><input type="date" id="af_r2" oninput="afRangeN()" onchange="afRangeN()"><b id="af_rn" style="color:var(--nv,#1e3a5f)"></b><button class="btn sec sm" onclick="afRange()">' + LL('+ período', '+ range') + '</button><span id="af_days"></span></div>';
   const doc = (AF.tipo === 'Licença' ? refField('af', 'FA') : AF.tipo === 'Adiantamento' ? refField('af', 'CR') : '');
   const upOnly = AF.tipo === 'Justificação' || AF.tipo === 'Horas extra';
   const btnUp = '<label class="full">📎 ' + (AF.tipo === 'Horas extra' ? LL('Foto da página do livro de horas extra (assinada)', 'Photo of the overtime book page (signed)') : LL('Foto do documento de justificação (atestado, declaração, carta…)', 'Photo of the justification document (certificate, statement, letter…)')) + ' *<input type="file" id="af_f" accept="image/*,application/pdf" capture="environment"></label>' +
@@ -1651,7 +1651,7 @@ function assistFields(meta) {
     f = per + '<label>' + t('type') + '<select id="af_lt" onchange="const nd=document.getElementById(\'af_nd\');if(nd)delete nd.dataset.man;ferShow(\'af\');formSync(\'af\')">' + stOpts(meta.leaveTypes, 'Férias') + '</select></label>' +
       '<label>' + t('mode') + '<select id="af_m" onchange="afMode()"><option value="r">' + t('modeRange') + '</option><option value="d">' + t('modeDays') + '</option></select></label>' +
       '<label class="af_r">' + t('fromD') + ' *<input type="date" id="af_de"></label><label class="af_r">' + t('toD') + '<input type="date" id="af_ate"></label>' +
-      '<div class="af_d full" style="display:none;gap:8px;align-items:center;flex-wrap:wrap"><input type="date" id="af_day" onblur="afAdd()"><button class="btn sec sm" onclick="afAdd()">' + t('addDay') + '</button><span class="muted" style="margin-left:8px">' + LL('ou período: de', 'or range: from') + '</span><input type="date" id="af_r1"><span class="muted">' + LL('até', 'to') + '</span><input type="date" id="af_r2"><button class="btn sec sm" onclick="afRange()">' + LL('+ período', '+ range') + '</button><span id="af_days"></span></div>' +
+      '<div class="af_d full" style="display:none;gap:8px;align-items:center;flex-wrap:wrap"><input type="date" id="af_day" onblur="afAdd()"><button class="btn sec sm" onclick="afAdd()">' + t('addDay') + '</button><span class="muted" style="margin-left:8px">' + LL('ou período: de', 'or range: from') + '</span><input type="date" id="af_r1" oninput="afRangeN()" onchange="afRangeN()"><span class="muted">' + LL('até', 'to') + '</span><input type="date" id="af_r2" oninput="afRangeN()" onchange="afRangeN()"><b id="af_rn" style="color:var(--nv,#1e3a5f)"></b><button class="btn sec sm" onclick="afRange()">' + LL('+ período', '+ range') + '</button><span id="af_days"></span></div>' +
       ferFields('af') + fpFields('af') + '<label>' + (LANG === 'pt' ? 'Regressa ao trabalho' : 'Back to work') + '<input type="date" id="af_ret" oninput="this.dataset.man=1"><small class="muted">' + LL('calculado — pode alterar', 'calculated — you can change it') + '</small></label>' + entField() + cmField() + '<label class="full">' + t('note') + '<input id="af_n"></label>';
   } else if (AF.tipo === 'Adiantamento') {
     f = per + '<label>' + t('loanType') + '<select id="af_at"><option value="Adiantamento">' + t('advance') + '</option><option value="Empréstimo">' + t('loan') + '</option></select></label>' +
@@ -1670,15 +1670,19 @@ function assistFields(meta) {
   return f + doc + btn;
 }
 /* a report (atestado, óbito…) covering several days: add every calendar day from → to (Sundays and holidays included, as reports count) */
+/* live count of the range being typed (calendar days, both ends included) */
+function afRangeN() { const a = val('af_r1'), b = val('af_r2'), o = document.getElementById('af_rn'); if (!o) return;
+  if (!a || !b) { o.textContent = ''; return; } const n = Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5) + 1;
+  o.textContent = n > 0 ? '= ' + n + ' ' + (n === 1 ? LL('dia', 'day') : LL('dias', 'days')) : LL('datas trocadas', 'dates swapped'); }
 function afRange() {
   const a = val('af_r1'), b = val('af_r2') || a; if (!a) return toast(LL('Escolha a data de início', 'Pick the start date'));
   if (b < a) return toast(LL('A data final é antes da inicial', 'End date is before the start'));
   let n = 0; for (let t0 = new Date(a + 'T12:00:00'); ; t0 = new Date(t0.getTime() + 864e5)) { const d = t0.getFullYear() + '-' + String(t0.getMonth() + 1).padStart(2, '0') + '-' + String(t0.getDate()).padStart(2, '0'); if (d > b || n > 120) break; if (AF.days.indexOf(d) < 0) AF.days.push(d); n++; }
-  AF.days.sort(); document.getElementById('af_r1').value = ''; document.getElementById('af_r2').value = ''; retFree('af'); afShow(); toast(n + LL(' dias adicionados', ' days added'));
+  AF.days.sort(); document.getElementById('af_r1').value = ''; document.getElementById('af_r2').value = ''; afRangeN(); retFree('af'); afShow(); toast(n + LL(' dias adicionados', ' days added'));
 }
 function afAdd() { const i = document.getElementById('af_day'), x = i ? i.value : ''; if (!x) return; if (AF.days.indexOf(x) < 0) { AF.days.push(x); AF.days.sort(); } i.value = ''; retFree('af'); afShow(); }
 function afDel(i) { AF.days.splice(i, 1); retFree('af'); afShow(); }
-function afShow() { const el = document.getElementById('af_days'); if (el) el.innerHTML = AF.days.map((d, i) => '<span class="chip on" onclick="afDel(' + i + ')">' + dow(d) + ' ' + fmtD(d) + ' ×</span>').join(' '); retCalc('af'); formSync('af'); }
+function afShow() { const el = document.getElementById('af_days'); if (el) el.innerHTML = (AF.days.length ? '<b style="margin-right:6px">' + AF.days.length + ' ' + (AF.days.length === 1 ? LL('dia', 'day') : LL('dias', 'days')) + ':</b>' : '') + AF.days.map((d, i) => '<span class="chip on" onclick="afDel(' + i + ')">' + dow(d) + ' ' + fmtD(d) + ' ×</span>').join(' '); retCalc('af'); formSync('af'); }
 /* "Back to work" = first working day after the leave (skips fixed day off, non-working days of the schedule and holidays) */
 async function retCalc(P) {
   const el = document.getElementById(P + '_ret'); if (!el || el.dataset.man) return;
