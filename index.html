@@ -2493,7 +2493,10 @@ function afMode() { const d = val('af_m') === 'd'; document.querySelectorAll('.a
 function afCollect() {
   const id = Number(val('af_p')); AF.id = id;
   let dados = {};
-  if (AF.tipo === 'Justificação') { if (val('af_day') && AF.days.indexOf(val('af_day')) < 0) afAdd(); dados = { datas: AF.days.slice(), estado: val('af_st'), min: val('af_min'), nota: val('af_n') }; if (!dados.datas.length || (!dados.estado && dados.min === '')) return toast(t('required')); }
+  if (AF.tipo === 'Justificação') { if (val('af_day') && AF.days.indexOf(val('af_day')) < 0) afAdd(); if (val('af_r1')) afRange();   /* a range typed but «+ período» not clicked: add it */
+    dados = { datas: AF.days.slice(), estado: val('af_st'), min: val('af_min'), nota: val('af_n') };
+    if (!dados.datas.length) return toast(LL('Escolha os dias: «+ dia» ou o período (de … até) e «+ período»', 'Pick the days: «+ day» or the range (from … to) and «+ range»'));
+    if (!dados.estado && dados.min === '') return toast(LL('Escolha o novo estado ou os minutos', 'Pick the new status or the minutes')); }
   if (AF.tipo === 'Licença') { const md = val('af_m') === 'd'; if (md && val('af_day') && AF.days.indexOf(val('af_day')) < 0) afAdd(); dados = { tipo: val('af_lt'), de: md ? '' : val('af_de'), ate: md ? '' : (val('af_ate') || val('af_de')), datas: md ? AF.days.slice() : [], dias: val('af_nd'), regresso: val('af_ret'), nota: fnjNote(tagNote(retNote(val('af_n'), val('af_ret')), 'Carta', isFer('af') ? val('af_dc') : ''), isFer('af') ? val('af_fnj') : 0, val('af_fnjt')), fnj: isFer('af') ? (val('af_fnj') || 0) : 0, fnjTxt: val('af_fnjt') };
     if (isFP('af')) { dados.de = dados.ate = val('af_pp'); dados.datas = []; dados.regresso = ''; dados.nota = fpNote('af', dados.nota); }
     if (isFP('af') ? !dados.de : (md ? !dados.datas.length : !dados.de)) return toast(t('required')); if (dados.tipo === 'Férias pagas' && !dados.dias) return toast(t('required')); }
