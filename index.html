@@ -1484,6 +1484,51 @@ function readDoc(input, maxPx) {
 /* ---------- Assistant: sign in + requests ---------- */
 try { const s = sessionStorage.getItem('rh_assist'); if (s) window.ASSIST = JSON.parse(s); } catch (e) {}
 let AV = 'new', AF = { tipo: '', days: [] };
+/* Juvência: entry date + proposed 2027 leave balance for the people who have none yet; Moussa confirms in Licenças → Saldos */
+let BALA = { all: false, q: '' };
+const ymdS = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), dmyS = s => s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : '';
+async function renderBalAssist(head) {
+  const main = document.getElementById('main'); main.innerHTML = head + '<div class="load">' + t('loading') + '</div>';
+  try {
+    const d = await call('aBalList', { year: '2027' }); window._balA = d;
+    const today = new Date(), yrs = a => a ? ((new Date('2027-01-01T12:00:00') - new Date(a + 'T12:00:00')) / (365.25 * 864e5)) : null;
+    const rows = d.rows.filter(r => (BALA.all || r.estado !== 'Confirmado') && (!BALA.q || (r.nome + ' ' + r.id + ' ' + r.dept).toLowerCase().indexOf(BALA.q.toLowerCase()) >= 0));
+    const nTodo = d.rows.filter(r => r.estado !== 'Confirmado' && r.estado !== 'A confirmar').length, nProp = d.rows.filter(r => r.estado === 'A confirmar').length;
+    const hint = r => { const y = yrs(r.adm); if (y === null) return ''; if (y >= 2) return LL('≥ 2 anos → 30', '≥ 2 years → 30'); if (y >= 1) return LL('1 a 2 anos → 12', '1–2 years → 12'); const c = new Date(r.adm + 'T12:00:00'); c.setFullYear(c.getFullYear() + 1); return LL('< 1 ano → 0 (12 a partir de ', '< 1 year → 0 (12 from ') + dmyS(ymdS(c)) + ')'; };
+    main.innerHTML = head + '<div class="card" style="padding:14px"><h3>🗓 ' + LL('Saldos de férias 2027', 'Leave balances 2027') + '</h3><p class="muted">' +
+      LL('Para cada pessoa sem saldo: escreva a <b>data de admissão</b> e o <b>direito de 2027</b> (regra: ≥ 2 anos de casa = 30 · entre 1 e 2 anos = 12 · menos de 1 ano = 0, e 12 dias quando completar 1 ano). Fica «A confirmar» até o Moussa confirmar.',
+         'For each person without a balance: type the <b>entry date</b> and the <b>2027 entitlement</b> (rule: ≥ 2 years = 30 · 1–2 years = 12 · under 1 year = 0, 12 once they complete 1 year). It stays «To confirm» until Moussa confirms.') + '</p>' +
+      '<div class="kpis"><div class="kpi bad">' + LL('Sem saldo', 'No balance') + '<b>' + nTodo + '</b></div><div class="kpi chk">' + LL('A confirmar (Moussa)', 'To confirm (Moussa)') + '<b>' + nProp + '</b></div></div>' +
+      '<div class="bar"><input type="search" placeholder="' + t('search') + '" value="' + esc(BALA.q) + '" onchange="BALA.q=this.value;render()"><label class="muted"><input type="checkbox"' + (BALA.all ? ' checked' : '') + ' onchange="BALA.all=this.checked;render()"> ' + LL('mostrar também os já confirmados', 'also show confirmed') + '</label></div></div>' +
+      '<div class="card tw"><table><tr><th>ID</th><th>' + t('name') + '</th><th>' + LL('Departamento', 'Department') + '</th><th>' + LL('Data de admissão', 'Entry date') + '</th><th>' + LL('Direito 2027', '2027 entitlement') + '</th><th>' + LL('Transitado', 'Carried over') + '</th><th>' + LL('Nota', 'Note') + '</th><th>' + LL('Estado', 'Status') + '</th><th></th></tr>' +
+      rows.map(r => { const lock = r.estado === 'Confirmado';
+        return '<tr><td>' + r.id + '</td><td><b>' + esc(r.nome) + '</b><br><small class="muted">' + esc(String(r.func || '').split('—')[0]) + '</small></td><td>' + esc(r.dept) + '</td>' +
+        '<td><input type="date" id="ba_a' + r.id + '" value="' + esc(r.adm) + '"' + (lock ? ' disabled' : '') + ' onchange="balAHint(' + r.id + ')"><br><small class="muted" id="ba_h' + r.id + '">' + hint(r) + '</small></td>' +
+        '<td><input type="number" step="0.5" min="0" style="width:70px" id="ba_d' + r.id + '" value="' + (r.estado === 'A confirmar' || lock ? esc(r.direito) : '') + '"' + (lock ? ' disabled' : '') + '></td>' +
+        '<td><input type="number" step="0.5" min="0" style="width:60px" id="ba_t' + r.id + '" value="' + (r.estado === 'A confirmar' || lock ? esc(r.transitado || 0) : 0) + '"' + (lock ? ' disabled' : '') + '></td>' +
+        '<td><input id="ba_n' + r.id + '" placeholder="' + LL('opcional', 'optional') + '"' + (lock ? ' disabled value="' + esc(r.notas) + '"' : '') + '></td>' +
+        '<td><span class="st ' + (lock ? 's-ok' : r.estado === 'A confirmar' ? 's-chk' : 's-bad') + '">' + esc(lock ? LL('Confirmado', 'Confirmed') : r.estado === 'A confirmar' ? LL('A confirmar', 'To confirm') : LL('Sem saldo', 'No balance')) + '</span></td>' +
+        '<td>' + (lock ? '' : '<button class="btn sm" onclick="balAPropose(' + r.id + ',this)">' + LL('Guardar', 'Save') + '</button>') + '</td></tr>'; }).join('') +
+      (rows.length ? '' : '<tr><td colspan="9" class="muted" style="padding:14px">' + LL('Ninguém em falta 👍', 'Nobody missing 👍') + '</td></tr>') + '</table></div>';
+  } catch (e) { showErr(e); }
+}
+function balAHint(id) {
+  const a = val('ba_a' + id), h = document.getElementById('ba_h' + id), dI = document.getElementById('ba_d' + id); if (!h) return;
+  if (!a) { h.textContent = ''; return; }
+  const y = (new Date('2027-01-01T12:00:00') - new Date(a + 'T12:00:00')) / (365.25 * 864e5), c = new Date(a + 'T12:00:00'); c.setFullYear(c.getFullYear() + 1);
+  const sug = y >= 2 ? 30 : y >= 1 ? 12 : 0;
+  h.textContent = y >= 2 ? LL('≥ 2 anos → 30', '≥ 2 years → 30') : y >= 1 ? LL('1 a 2 anos → 12', '1–2 years → 12') : LL('< 1 ano → 0 (12 a partir de ', '< 1 year → 0 (12 from ') + dmyS(ymdS(c)) + ')';
+  if (dI && dI.value === '') dI.value = String(sug);
+}
+async function balAPropose(id, b) {
+  const adm = val('ba_a' + id), dir = val('ba_d' + id);
+  if (!adm) return toast(LL('Escreva a data de admissão', 'Type the entry date'));
+  if (dir === '') return toast(LL('Escreva o direito de 2027', 'Type the 2027 entitlement'));
+  b.disabled = true;
+  try { await call('aBalPropose', { year: '2027', id: id, adm: adm, direito: Number(dir), transitado: Number(val('ba_t' + id)) || 0, nota: val('ba_n' + id) }); toast(LL('Guardado — fica a confirmar pelo Moussa', 'Saved — waiting for Moussa to confirm')); render(); }
+  catch (e) { b.disabled = false; toast(t('error') + ': ' + (e.message || e)); }
+}
+
 async function renderAssist() {
   const main = document.getElementById('main');
   if (!window.ASSIST) {
@@ -1502,13 +1547,14 @@ async function renderAssist() {
     const reqT = meta.types.filter(x => x !== 'Salários' && !/^M:/.test(x)), canPay = meta.types.indexOf('Salários') >= 0;
     const am = meta.types.filter(x => /^M:/.test(x)).map(x => x.slice(2)); if (JSON.stringify(am) !== JSON.stringify(window._amods || [])) { window._amods = am; paintChrome(); }
     const canF = (meta.types || []).some(x => ['Justificação', 'Licença', 'Salários'].indexOf(x) >= 0); window._meta = meta;
-    const canPr = (meta.types || []).indexOf('Justificação') >= 0;
-    const tabs = (reqT.length ? [['new', t('newReq')], ['mine', t('myReq')]] : []).concat(canF ? [['falt', '📋 ' + LL('Faltas do mês', 'Monthly absences')]] : []).concat(canPr ? [['promo', '🧾 ' + LL('Folha das promotoras', 'Promotoras sheet')]] : []).concat(canPay ? [['pay', '💰 ' + LL('Salários', 'Payroll')]] : []);
+    const canPr = (meta.types || []).indexOf('Justificação') >= 0, canBal = (meta.types || []).indexOf('Licença') >= 0;
+    const tabs = (reqT.length ? [['new', t('newReq')], ['mine', t('myReq')]] : []).concat(canF ? [['falt', '📋 ' + LL('Faltas do mês', 'Monthly absences')]] : []).concat(canPr ? [['promo', '🧾 ' + LL('Folha das promotoras', 'Promotoras sheet')]] : []).concat(canPay ? [['pay', '💰 ' + LL('Salários', 'Payroll')]] : []).concat(canBal ? [['bal', '🗓 ' + LL('Saldos de férias 2027', 'Leave balances 2027')]] : []);
     if (!tabs.some(x => x[0] === AV)) AV = tabs.length ? tabs[0][0] : 'none';
     const head = '<div class="bar"><b>' + t('hello') + ' ' + esc(meta.name) + '</b><div class="chips">' + tabs.map(x => '<span class="chip ' + (AV === x[0] ? 'on' : '') + '" onclick="AV=\'' + x[0] + '\';render()">' + x[1] + '</span>').join('') + '</div><span class="sp"></span><button class="btn sec sm" onclick="assistLogout()">' + t('logout') + '</button></div>';
     if (AV === 'none') { main.innerHTML = head + '<div class="card" style="padding:16px">' + LL('Ainda não tem acessos. Peça ao Moussa.', 'You have no access yet. Ask Moussa.') + '</div>'; return; }
     if (AV === 'falt') return renderFaltas(head, true);
     if (AV === 'promo') return renderPromoAssist(head);
+    if (AV === 'bal') return renderBalAssist(head);
     if (AV === 'pay') { const d = await call('payroll', PAYP ? { periodo: PAYP } : {}); renderPay(d); main.insertAdjacentHTML('afterbegin', head); return; }
     if (AV === 'mine') {
       const mine = window._mine = await call('aMine');
@@ -2362,12 +2408,14 @@ async function refLoad(P) {
 async function formSync(P, newPerson) {
   const id = pidOf(P); if (!id) return;
   if (P === 'af' && AF.tipo !== 'Licença' && AF.tipo !== 'Adiantamento' && AF.tipo !== 'Pagamento') return;
-  if (!PINFO[id]) { try { PINFO[id] = await call(isA() ? 'aRefInfo' : 'refInfo', { id: id }); } catch (e) { return; } }
-  const inf = PINFO[id], ed = FS[P] && FS[P].edit;
+  const d0 = val(P + '_de') || ((P === 'af' ? AF.days : P === 'lf' ? LDAYS : []) || [])[0] || '', yr = /^\d{4}/.test(d0) ? d0.slice(0, 4) : '', pk = id + '|' + yr;   /* leave balance of the leave's own year (letters for next year written now) */
+  if (!PINFO[pk]) { try { PINFO[pk] = await call(isA() ? 'aRefInfo' : 'refInfo', yr ? { id: id, year: yr } : { id: id }); } catch (e) { return; } }
+  PINFO[id] = PINFO[pk];
+  const inf = PINFO[pk], ed = FS[P] && FS[P].edit;
   const rc = document.getElementById(P + '_rc');
   if (rc && (newPerson || !rc.value) && inf.co && (!ed || !val(P + '_ref'))) rc.value = inf.co;
   const sa = document.getElementById(P + '_sa');
-  if (sa && (newPerson || sa.dataset.sys === '')) {
+  if (sa && (newPerson || sa.dataset.sys === '' || (sa.dataset.yr || '') !== yr)) { sa.dataset.yr = yr;
     let s = inf.saldo === '' || inf.saldo == null ? '' : Number(inf.saldo);
     if (s !== '' && ed && /^Férias/.test(ed.tipo || '') && ed.estado === 'Aprovado') s += ed.dias + (ed.fnj || 0);   /* editing an approved leave: balance before it */
     sa.dataset.sys = String(s); sa.value = String(s);
