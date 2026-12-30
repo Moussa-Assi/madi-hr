@@ -1484,49 +1484,89 @@ function readDoc(input, maxPx) {
 /* ---------- Assistant: sign in + requests ---------- */
 try { const s = sessionStorage.getItem('rh_assist'); if (s) window.ASSIST = JSON.parse(s); } catch (e) {}
 let AV = 'new', AF = { tipo: '', days: [] };
-/* Juvência: entry date + proposed 2027 leave balance for the people who have none yet; Moussa confirms in Licenças → Saldos */
-let BALA = { all: false, q: '' };
+/* Juvência: every worker by section — entry date, 2027 leave balance (Moussa confirms) and the missing data the app flags in red */
+let BALA = { q: '', dept: 'all', only: '' };
 const ymdS = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), dmyS = s => s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : '';
+const BALA_AL = { adm: ['Sem data de admissão', 'No entry date'], sexo: ['Sem sexo', 'No sex'], tel: ['Sem telefone', 'No phone'], nuit: ['Sem NUIT', 'No NUIT'], inss: ['Sem nº INSS', 'No INSS nº'], carta: ['Motorista sem carta', 'Driver without licence'], contratoFim: ['Contrato termina', 'Contract ends'], contratoExp: ['Contrato terminou', 'Contract ended'] };
+function balAYrs(a) { return a ? (new Date('2027-01-01T12:00:00') - new Date(a + 'T12:00:00')) / (365.25 * 864e5) : null; }
+function balASug(a) { const y = balAYrs(a); if (y === null) return null; const c = new Date(a + 'T12:00:00'); c.setFullYear(c.getFullYear() + 1);
+  return { v: y >= 2 ? 30 : y >= 1 ? 12 : 0, t: y >= 2 ? LL('≥ 2 anos → 30', '≥ 2 years → 30') : y >= 1 ? LL('1 a 2 anos → 12', '1–2 years → 12') : LL('< 1 ano → 0 (12 a partir de ', '< 1 year → 0 (12 from ') + dmyS(ymdS(c)) + ')' }; }
 async function renderBalAssist(head) {
   const main = document.getElementById('main'); main.innerHTML = head + '<div class="load">' + t('loading') + '</div>';
   try {
-    const d = await call('aBalList', { year: '2027' }); window._balA = d;
-    const today = new Date(), yrs = a => a ? ((new Date('2027-01-01T12:00:00') - new Date(a + 'T12:00:00')) / (365.25 * 864e5)) : null;
-    const rows = d.rows.filter(r => (BALA.all || r.estado !== 'Confirmado') && (!BALA.q || (r.nome + ' ' + r.id + ' ' + r.dept).toLowerCase().indexOf(BALA.q.toLowerCase()) >= 0));
-    const nTodo = d.rows.filter(r => r.estado !== 'Confirmado' && r.estado !== 'A confirmar').length, nProp = d.rows.filter(r => r.estado === 'A confirmar').length;
-    const hint = r => { const y = yrs(r.adm); if (y === null) return ''; if (y >= 2) return LL('≥ 2 anos → 30', '≥ 2 years → 30'); if (y >= 1) return LL('1 a 2 anos → 12', '1–2 years → 12'); const c = new Date(r.adm + 'T12:00:00'); c.setFullYear(c.getFullYear() + 1); return LL('< 1 ano → 0 (12 a partir de ', '< 1 year → 0 (12 from ') + dmyS(ymdS(c)) + ')'; };
-    main.innerHTML = head + '<div class="card" style="padding:14px"><h3>🗓 ' + LL('Saldos de férias 2027', 'Leave balances 2027') + '</h3><p class="muted">' +
-      LL('Para cada pessoa sem saldo: escreva a <b>data de admissão</b> e o <b>direito de 2027</b> (regra: ≥ 2 anos de casa = 30 · entre 1 e 2 anos = 12 · menos de 1 ano = 0, e 12 dias quando completar 1 ano). Fica «A confirmar» até o Moussa confirmar.',
-         'For each person without a balance: type the <b>entry date</b> and the <b>2027 entitlement</b> (rule: ≥ 2 years = 30 · 1–2 years = 12 · under 1 year = 0, 12 once they complete 1 year). It stays «To confirm» until Moussa confirms.') + '</p>' +
-      '<div class="kpis"><div class="kpi bad">' + LL('Sem saldo', 'No balance') + '<b>' + nTodo + '</b></div><div class="kpi chk">' + LL('A confirmar (Moussa)', 'To confirm (Moussa)') + '<b>' + nProp + '</b></div></div>' +
-      '<div class="bar"><input type="search" placeholder="' + t('search') + '" value="' + esc(BALA.q) + '" onchange="BALA.q=this.value;render()"><label class="muted"><input type="checkbox"' + (BALA.all ? ' checked' : '') + ' onchange="BALA.all=this.checked;render()"> ' + LL('mostrar também os já confirmados', 'also show confirmed') + '</label></div></div>' +
-      '<div class="card tw"><table><tr><th>ID</th><th>' + t('name') + '</th><th>' + LL('Departamento', 'Department') + '</th><th>' + LL('Data de admissão', 'Entry date') + '</th><th>' + LL('Direito 2027', '2027 entitlement') + '</th><th>' + LL('Transitado', 'Carried over') + '</th><th>' + LL('Nota', 'Note') + '</th><th>' + LL('Estado', 'Status') + '</th><th></th></tr>' +
-      rows.map(r => { const lock = r.estado === 'Confirmado';
-        return '<tr><td>' + r.id + '</td><td><b>' + esc(r.nome) + '</b><br><small class="muted">' + esc(String(r.func || '').split('—')[0]) + '</small></td><td>' + esc(r.dept) + '</td>' +
-        '<td><input type="date" id="ba_a' + r.id + '" value="' + esc(r.adm) + '"' + (lock ? ' disabled' : '') + ' onchange="balAHint(' + r.id + ')" oninput="balAHint(' + r.id + ')"><br><small class="muted" id="ba_h' + r.id + '">' + hint(r) + '</small></td>' +
-        '<td><input type="number" step="0.5" min="0" style="width:70px" id="ba_d' + r.id + '" oninput="this.dataset.man=1" value="' + (r.estado === 'A confirmar' || lock ? esc(r.direito) : '') + '"' + (lock ? ' disabled' : '') + '></td>' +
-        '<td><input type="number" step="0.5" min="0" style="width:60px" id="ba_t' + r.id + '" value="' + (r.estado === 'A confirmar' || lock ? esc(r.transitado || 0) : 0) + '"' + (lock ? ' disabled' : '') + '></td>' +
-        '<td><input id="ba_n' + r.id + '" placeholder="' + LL('opcional', 'optional') + '"' + (lock ? ' disabled value="' + esc(r.notas) + '"' : '') + '></td>' +
-        '<td><span class="st ' + (lock ? 's-ok' : r.estado === 'A confirmar' ? 's-chk' : 's-bad') + '">' + esc(lock ? LL('Confirmado', 'Confirmed') : r.estado === 'A confirmar' ? LL('A confirmar', 'To confirm') : LL('Sem saldo', 'No balance')) + '</span></td>' +
-        '<td>' + (lock ? '' : '<button class="btn sm" onclick="balAPropose(' + r.id + ',this)">' + LL('Guardar', 'Save') + '</button>') + '</td></tr>'; }).join('') +
-      (rows.length ? '' : '<tr><td colspan="9" class="muted" style="padding:14px">' + LL('Ninguém em falta 👍', 'Nobody missing 👍') + '</td></tr>') + '</table></div>';
+    const [b, f] = await Promise.all([call('aBalList', { year: '2027' }), call('aPeopleFix', {})]);
+    const fx = {}; f.rows.forEach(r => { fx[r.id] = r; });
+    window._balA = b.rows.map(r => Object.assign({}, r, fx[r.id] || {}, { estado: r.estado, notas: r.notas }));
+    const depts = [...new Set(window._balA.map(r => r.dept).filter(Boolean))].sort();
+    main.innerHTML = head + '<div class="card" style="padding:14px"><h3>🗓 ' + LL('Pessoas e saldos de férias 2027', 'People and 2027 leave balances') + '</h3><p class="muted">' +
+      LL('Escreva a <b>data de admissão</b>: o <b>direito de 2027</b> preenche-se sozinho (≥ 2 anos = 30 · 1 a 2 anos = 12 · menos de 1 ano = 0, e 12 quando completar 1 ano) e fica «A confirmar» até o Moussa confirmar. Em <b>✎ Dados</b> complete o que falta (vermelho).',
+         'Type the <b>entry date</b>: the <b>2027 entitlement</b> fills itself (≥ 2 years = 30 · 1–2 years = 12 · under 1 year = 0, 12 once they complete 1 year) and stays «To confirm» until Moussa confirms. In <b>✎ Data</b> complete what is missing (red).') + '</p>' +
+      '<div class="kpis" id="ba_k"></div>' +
+      '<div class="chips" id="ba_dp">' + ['all'].concat(depts).map(d => '<span class="chip' + (BALA.dept === d ? ' on' : '') + '" data-d="' + esc(d) + '" onclick="BALA.dept=this.dataset.d;balADraw()">' + (d === 'all' ? t('all') : esc(d)) + '</span>').join('') + '</div>' +
+      '<div class="bar"><input type="search" id="ba_q" placeholder="' + t('search') + '" value="' + esc(BALA.q) + '" oninput="BALA.q=this.value;balADraw()" style="min-width:260px">' +
+      '<span class="chips" id="ba_on"><span class="chip' + (!BALA.only ? ' on' : '') + '" onclick="BALA.only=\'\';balADraw()">' + LL('Todos', 'All') + '</span><span class="chip' + (BALA.only === 'saldo' ? ' on' : '') + '" onclick="BALA.only=\'saldo\';balADraw()">' + LL('Sem saldo', 'No balance') + '</span><span class="chip' + (BALA.only === 'dados' ? ' on' : '') + '" onclick="BALA.only=\'dados\';balADraw()">' + LL('Com dados em falta', 'Missing data') + '</span></span></div></div>' +
+      '<div class="card tw"><table><thead><tr><th>ID</th><th>' + t('name') + '</th><th>' + LL('Departamento', 'Department') + '</th><th>' + LL('Data de admissão', 'Entry date') + '</th><th>' + LL('Direito 2027', '2027 entitlement') + '</th><th>' + LL('Transitado', 'Carried over') + '</th><th>' + LL('Saldo', 'Balance') + '</th><th>' + LL('Dados em falta', 'Missing data') + '</th><th></th></tr></thead><tbody id="ba_tb"></tbody></table></div>';
+    balADraw();
   } catch (e) { showErr(e); }
+}
+/* redraws only the list (search and section chips answer while she types, no reload) */
+function balADraw() {
+  const A = window._balA || [], tb = document.getElementById('ba_tb'); if (!tb) return;
+  document.querySelectorAll('#ba_dp .chip').forEach(c => c.classList.toggle('on', c.dataset.d === BALA.dept));
+  document.querySelectorAll('#ba_on .chip').forEach((c, i) => c.classList.toggle('on', ['', 'saldo', 'dados'][i] === BALA.only));
+  const q = BALA.q.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const rows = A.filter(r => (BALA.dept === 'all' || r.dept === BALA.dept) && (!q || (r.id + ' ' + r.nome + ' ' + r.dept).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').indexOf(q) >= 0)
+    && (BALA.only !== 'saldo' || (r.estado !== 'Confirmado' && r.estado !== 'A confirmar')) && (BALA.only !== 'dados' || (r.alertas || []).length));
+  const k = document.getElementById('ba_k');
+  if (k) k.innerHTML = '<div class="kpi">' + LL('Trabalhadores', 'Workers') + '<b>' + A.length + '</b></div><div class="kpi bad">' + LL('Sem saldo 2027', 'No 2027 balance') + '<b>' + A.filter(r => r.estado !== 'Confirmado' && r.estado !== 'A confirmar').length + '</b></div><div class="kpi chk">' + LL('A confirmar (Moussa)', 'To confirm (Moussa)') + '<b>' + A.filter(r => r.estado === 'A confirmar').length + '</b></div><div class="kpi bad">' + LL('Com dados em falta', 'With missing data') + '<b>' + A.filter(r => (r.alertas || []).length).length + '</b></div>';
+  tb.innerHTML = rows.map(r => { const lock = r.estado === 'Confirmado', sg = balASug(r.adm);
+    return '<tr><td>' + r.id + '</td><td><b>' + esc(r.nome) + '</b><br><small class="muted">' + esc(String(r.func || '').split('—')[0]) + '</small></td><td>' + esc(r.dept) + '</td>' +
+      '<td><input type="date" id="ba_a' + r.id + '" value="' + esc(r.adm) + '" onchange="balAHint(' + r.id + ')" oninput="balAHint(' + r.id + ')"><br><small class="muted" id="ba_h' + r.id + '">' + (sg ? sg.t : '') + '</small></td>' +
+      '<td><input type="number" step="0.5" min="0" style="width:70px" id="ba_d' + r.id + '" oninput="this.dataset.man=1" value="' + (r.direito !== '' && r.direito != null && (lock || r.estado === 'A confirmar') ? esc(r.direito) : '') + '"' + (lock ? ' disabled' : '') + '></td>' +
+      '<td><input type="number" step="0.5" min="0" style="width:60px" id="ba_t' + r.id + '" value="' + esc(r.transitado || 0) + '"' + (lock ? ' disabled' : '') + '></td>' +
+      '<td><span class="st ' + (lock ? 's-ok' : r.estado === 'A confirmar' ? 's-chk' : 's-bad') + '">' + (lock ? LL('Confirmado', 'Confirmed') : r.estado === 'A confirmar' ? LL('A confirmar', 'To confirm') : LL('Sem saldo', 'No balance')) + '</span>' + (r.saldo !== '' && r.saldo != null && lock ? '<br><small class="muted">' + LL('saldo ', 'balance ') + r.saldo + '</small>' : '') + '</td>' +
+      '<td style="white-space:normal;max-width:260px">' + (r.alertas || []).map(a => '<span class="st s-bad" style="margin:1px">' + LL(BALA_AL[a][0], BALA_AL[a][1]) + (a.indexOf('contrato') === 0 ? ' ' + dmyS(r.fimContrato) : '') + '</span>').join('') + '</td>' +
+      '<td style="white-space:nowrap">' + (lock ? '' : '<button class="btn sm" onclick="balAPropose(' + r.id + ',this)">' + LL('Guardar saldo', 'Save balance') + '</button> ') + '<button class="btn sec sm" onclick="balAFix(' + r.id + ')">✎ ' + LL('Dados', 'Data') + '</button></td></tr>'; }).join('') ||
+    '<tr><td colspan="9" class="muted" style="padding:14px">' + LL('Nenhum resultado', 'No results') + '</td></tr>';
 }
 function balAHint(id) {
   const a = val('ba_a' + id), h = document.getElementById('ba_h' + id), dI = document.getElementById('ba_d' + id); if (!h) return;
-  if (!a) { h.textContent = ''; return; }
-  const y = (new Date('2027-01-01T12:00:00') - new Date(a + 'T12:00:00')) / (365.25 * 864e5), c = new Date(a + 'T12:00:00'); c.setFullYear(c.getFullYear() + 1);
-  const sug = y >= 2 ? 30 : y >= 1 ? 12 : 0;
-  h.textContent = y >= 2 ? LL('≥ 2 anos → 30', '≥ 2 years → 30') : y >= 1 ? LL('1 a 2 anos → 12', '1–2 years → 12') : LL('< 1 ano → 0 (12 a partir de ', '< 1 year → 0 (12 from ') + dmyS(ymdS(c)) + ')';
-  if (dI && !dI.dataset.man) { dI.value = String(sug); dI.style.background = '#e8f5e9'; }   /* filled from the entry date; typing a number by hand keeps hers */
+  const sg = balASug(a); h.textContent = sg ? sg.t : '';
+  if (sg && dI && !dI.disabled && !dI.dataset.man) { dI.value = String(sg.v); dI.style.background = '#e8f5e9'; }   /* filled from the entry date; typing a number by hand keeps hers */
 }
 async function balAPropose(id, b) {
   const adm = val('ba_a' + id), dir = val('ba_d' + id);
   if (!adm) return toast(LL('Escreva a data de admissão', 'Type the entry date'));
   if (dir === '') return toast(LL('Escreva o direito de 2027', 'Type the 2027 entitlement'));
   b.disabled = true;
-  try { await call('aBalPropose', { year: '2027', id: id, adm: adm, direito: Number(dir), transitado: Number(val('ba_t' + id)) || 0, nota: val('ba_n' + id) }); toast(LL('Guardado — fica a confirmar pelo Moussa', 'Saved — waiting for Moussa to confirm')); render(); }
+  try { await call('aBalPropose', { year: '2027', id: id, adm: adm, direito: Number(dir), transitado: Number(val('ba_t' + id)) || 0 });
+    const r = (window._balA || []).find(z => z.id === id); if (r) { r.adm = adm; r.direito = Number(dir); r.transitado = Number(val('ba_t' + id)) || 0; r.estado = 'A confirmar'; r.alertas = (r.alertas || []).filter(a => a !== 'adm'); }
+    toast(LL('Guardado — fica a confirmar pelo Moussa', 'Saved — waiting for Moussa to confirm')); balADraw(); }
   catch (e) { b.disabled = false; toast(t('error') + ': ' + (e.message || e)); }
+}
+/* complete the person's missing data (and the driving licence photo for drivers) */
+function balAFix(id) {
+  const r = (window._balA || []).find(z => z.id === id); if (!r) return;
+  modal('✎ ' + r.nome + ' · ' + r.id, '', '<div class="form">' +
+    '<label>' + LL('Data de admissão', 'Entry date') + '<input type="date" id="bf_adm" value="' + esc(r.adm) + '"></label>' +
+    '<label>' + LL('Sexo', 'Sex') + '<select id="bf_sexo"><option value=""></option><option value="M"' + (r.sexo === 'M' ? ' selected' : '') + '>' + LL('Masculino', 'Male') + '</option><option value="F"' + (r.sexo === 'F' ? ' selected' : '') + '>' + LL('Feminino', 'Female') + '</option></select></label>' +
+    '<label>' + LL('Telefone', 'Phone') + '<input id="bf_tel" value="' + esc(r.tel) + '"></label>' +
+    '<label>NUIT<input id="bf_nuit" inputmode="numeric" value="' + esc(r.nuit) + '"></label>' +
+    '<label>' + LL('Nº INSS', 'INSS nº') + '<input id="bf_inss" value="' + esc(r.inss) + '"></label>' +
+    '<label>' + LL('Tipo de contrato', 'Contract type') + '<input id="bf_ctr" list="bf_ctrl" value="' + esc(r.contrato) + '"><datalist id="bf_ctrl"><option>Prazo certo</option><option>Prazo indeterminado</option><option>Experiência</option></datalist></label>' +
+    '<label>' + LL('Fim do contrato', 'Contract end') + '<input type="date" id="bf_fim" value="' + esc(r.fimContrato) + '"></label>' +
+    (r.motorista ? '<div class="full"><b>🚗 ' + LL('Carta de condução', 'Driving licence') + '</b> ' + (r.carta ? '<span class="st s-ok">' + LL('válida', 'valid') + (r.carta !== 'sem validade' ? ' ' + LL('até ', 'until ') + dmyS(r.carta) : '') + '</span>' : '<span class="st s-bad">' + LL('em falta', 'missing') + '</span>') + '</div>' +
+      '<label>' + LL('Nº da carta', 'Licence nº') + '<input id="bf_cn"></label><label>' + LL('Validade', 'Valid until') + '<input type="date" id="bf_cv"></label><label class="full">' + LL('Foto / PDF da carta', 'Photo / PDF of the licence') + '<input type="file" id="bf_cf" accept="image/*,application/pdf"></label>' : '') +
+    '<div class="act full"><button class="btn" id="bf_go" onclick="balAFixSave(' + id + ')">' + LL('Guardar', 'Save') + '</button></div></div>');
+}
+async function balAFixSave(id) {
+  const b = document.getElementById('bf_go'); b.disabled = true;
+  try {
+    const p = { id: id, adm: val('bf_adm'), sexo: val('bf_sexo'), tel: val('bf_tel'), nuit: val('bf_nuit'), inss: val('bf_inss'), contrato: val('bf_ctr'), fimContrato: val('bf_fim') };
+    const cf = document.getElementById('bf_cf');
+    if (cf && cf.files && cf.files[0]) { if (!val('bf_cv')) { b.disabled = false; return toast(LL('Escreva a validade da carta', 'Type the licence expiry date')); } p.doc = { tipo: 'Carta de condução', num: val('bf_cn'), val: val('bf_cv'), file: await readDoc(cf) }; }
+    await call('aPersonFix', p); closeModal(); toast(LL('Dados guardados', 'Data saved')); render();
+  } catch (e) { b.disabled = false; toast(t('error') + ': ' + (e.message || e)); }
 }
 
 async function renderAssist() {
@@ -1548,7 +1588,7 @@ async function renderAssist() {
     const am = meta.types.filter(x => /^M:/.test(x)).map(x => x.slice(2)); if (JSON.stringify(am) !== JSON.stringify(window._amods || [])) { window._amods = am; paintChrome(); }
     const canF = (meta.types || []).some(x => ['Justificação', 'Licença', 'Salários'].indexOf(x) >= 0); window._meta = meta;
     const canPr = (meta.types || []).indexOf('Justificação') >= 0, canBal = (meta.types || []).indexOf('Licença') >= 0;
-    const tabs = (reqT.length ? [['new', t('newReq')], ['mine', t('myReq')]] : []).concat(canF ? [['falt', '📋 ' + LL('Faltas do mês', 'Monthly absences')]] : []).concat(canPr ? [['promo', '🧾 ' + LL('Folha das promotoras', 'Promotoras sheet')]] : []).concat(canPay ? [['pay', '💰 ' + LL('Salários', 'Payroll')]] : []).concat(canBal ? [['bal', '🗓 ' + LL('Saldos de férias 2027', 'Leave balances 2027')]] : []);
+    const tabs = (reqT.length ? [['new', t('newReq')], ['mine', t('myReq')]] : []).concat(canF ? [['falt', '📋 ' + LL('Faltas do mês', 'Monthly absences')]] : []).concat(canPr ? [['promo', '🧾 ' + LL('Folha das promotoras', 'Promotoras sheet')]] : []).concat(canPay ? [['pay', '💰 ' + LL('Salários', 'Payroll')]] : []).concat(canBal ? [['bal', '🗓 ' + LL('Pessoas e saldos 2027', 'People & 2027 balances')]] : []);
     if (!tabs.some(x => x[0] === AV)) AV = tabs.length ? tabs[0][0] : 'none';
     const head = '<div class="bar"><b>' + t('hello') + ' ' + esc(meta.name) + '</b><div class="chips">' + tabs.map(x => '<span class="chip ' + (AV === x[0] ? 'on' : '') + '" onclick="AV=\'' + x[0] + '\';render()">' + x[1] + '</span>').join('') + '</div><span class="sp"></span><button class="btn sec sm" onclick="assistLogout()">' + t('logout') + '</button></div>';
     if (AV === 'none') { main.innerHTML = head + '<div class="card" style="padding:16px">' + LL('Ainda não tem acessos. Peça ao Moussa.', 'You have no access yet. Ask Moussa.') + '</div>'; return; }
