@@ -1503,8 +1503,8 @@ async function renderBalAssist(head) {
       '<div class="card tw"><table><tr><th>ID</th><th>' + t('name') + '</th><th>' + LL('Departamento', 'Department') + '</th><th>' + LL('Data de admissão', 'Entry date') + '</th><th>' + LL('Direito 2027', '2027 entitlement') + '</th><th>' + LL('Transitado', 'Carried over') + '</th><th>' + LL('Nota', 'Note') + '</th><th>' + LL('Estado', 'Status') + '</th><th></th></tr>' +
       rows.map(r => { const lock = r.estado === 'Confirmado';
         return '<tr><td>' + r.id + '</td><td><b>' + esc(r.nome) + '</b><br><small class="muted">' + esc(String(r.func || '').split('—')[0]) + '</small></td><td>' + esc(r.dept) + '</td>' +
-        '<td><input type="date" id="ba_a' + r.id + '" value="' + esc(r.adm) + '"' + (lock ? ' disabled' : '') + ' onchange="balAHint(' + r.id + ')"><br><small class="muted" id="ba_h' + r.id + '">' + hint(r) + '</small></td>' +
-        '<td><input type="number" step="0.5" min="0" style="width:70px" id="ba_d' + r.id + '" value="' + (r.estado === 'A confirmar' || lock ? esc(r.direito) : '') + '"' + (lock ? ' disabled' : '') + '></td>' +
+        '<td><input type="date" id="ba_a' + r.id + '" value="' + esc(r.adm) + '"' + (lock ? ' disabled' : '') + ' onchange="balAHint(' + r.id + ')" oninput="balAHint(' + r.id + ')"><br><small class="muted" id="ba_h' + r.id + '">' + hint(r) + '</small></td>' +
+        '<td><input type="number" step="0.5" min="0" style="width:70px" id="ba_d' + r.id + '" oninput="this.dataset.man=1" value="' + (r.estado === 'A confirmar' || lock ? esc(r.direito) : '') + '"' + (lock ? ' disabled' : '') + '></td>' +
         '<td><input type="number" step="0.5" min="0" style="width:60px" id="ba_t' + r.id + '" value="' + (r.estado === 'A confirmar' || lock ? esc(r.transitado || 0) : 0) + '"' + (lock ? ' disabled' : '') + '></td>' +
         '<td><input id="ba_n' + r.id + '" placeholder="' + LL('opcional', 'optional') + '"' + (lock ? ' disabled value="' + esc(r.notas) + '"' : '') + '></td>' +
         '<td><span class="st ' + (lock ? 's-ok' : r.estado === 'A confirmar' ? 's-chk' : 's-bad') + '">' + esc(lock ? LL('Confirmado', 'Confirmed') : r.estado === 'A confirmar' ? LL('A confirmar', 'To confirm') : LL('Sem saldo', 'No balance')) + '</span></td>' +
@@ -1518,7 +1518,7 @@ function balAHint(id) {
   const y = (new Date('2027-01-01T12:00:00') - new Date(a + 'T12:00:00')) / (365.25 * 864e5), c = new Date(a + 'T12:00:00'); c.setFullYear(c.getFullYear() + 1);
   const sug = y >= 2 ? 30 : y >= 1 ? 12 : 0;
   h.textContent = y >= 2 ? LL('≥ 2 anos → 30', '≥ 2 years → 30') : y >= 1 ? LL('1 a 2 anos → 12', '1–2 years → 12') : LL('< 1 ano → 0 (12 a partir de ', '< 1 year → 0 (12 from ') + dmyS(ymdS(c)) + ')';
-  if (dI && dI.value === '') dI.value = String(sug);
+  if (dI && !dI.dataset.man) { dI.value = String(sug); dI.style.background = '#e8f5e9'; }   /* filled from the entry date; typing a number by hand keeps hers */
 }
 async function balAPropose(id, b) {
   const adm = val('ba_a' + id), dir = val('ba_d' + id);
